@@ -103,9 +103,49 @@
 
 </tool_priority_levels>
 
+<skill08_ext_trigger_rules>
+
+## 四、SKILL-08 外部数据触发规则（EXT_* 注册表）
+
+以下规则用于恢复并固定 `SKILL-08` 中各 `EXT_*` 标记的来源、触发条件与回退路径。凡 `SKILL-08.md` 出现的 `EXT_*`，必须能在本表找到映射；未在本表声明的 EXT 标记视为无效引用，不得在运行时自行臆造。工具名以《Moss 工具与技能清单》为准。
+
+| EXT 标记 | 实际工具 | 等级 | 触发条件 | 回退 / 备注 |
+|---------|---------|------|---------|-------------|
+| `EXT_COMPANY_DETAIL` | `business_get_company_detail_sys` | MUST | 已确定客户名称/统一社会信用代码，执行 SKILL-08 首次建档；或增量模式下 `last_ext_data_date > 30 天` | 优先补齐 `credit_code` 后调用 |
+| `EXT_NEWS` | `company_get_company_news_sys` | MUST | 每次执行 SKILL-08 都调用；增量模式 ≤30 天时也必须刷新 | 用于模块三/四/五的最新外部变化信号 |
+| `EXT_STOCKHOLDER` | `company_get_stockholder_sys` | MUST | 首次建档；或增量模式下 `last_ext_data_date > 30 天` | 用于模块三/四/八的股权与集团关系分析 |
+| `EXT_CRM` | `fanfine_crm_customer_sys` | MUST | 每次执行 SKILL-08 都调用 | CRM 为客户档案主事实源，不可跳过 |
+| `EXT_HIRING` | `enterprise_portrait_get_hire_list_sys` | MUST | 首次建档；或增量模式下 `last_ext_data_date > 30 天` | 用于模块三/四/五/八识别扩张与数字化投入信号 |
+| `EXT_BIZ_CHANGE` | `company_get_business_change_sys` | MUST | 首次建档；或增量模式下 `last_ext_data_date > 30 天` | 用于模块三识别组织稳定性变化 |
+| `EXT_FINANCIAL` | `company_get_async_report_list_sys` | MUST | 首次建档；或增量模式下 `last_ext_data_date > 30 天` | 用于模块三/八财务健康与行业地位分析 |
+| `EXT_KMS` | `kms_reader_sys` | MUST | 模块三/四/五/七/八需要引用方法论、行业标杆、竞品库或人物策略库时 | 不得默认假设 KB 已在上下文中 |
+| `EXT_RISK_ABNORM` | `management_risk_get_oper_abnorm_list_sys` | IF | 模块三需要核验经营异常、新闻出现风险关键词，或外部健康度存在下行信号 | 与 `EXT_NEWS` 联动使用 |
+| `EXT_RISK_PUNISH` | `management_risk_get_punishment_bspub_list_sys` | IF | 模块三出现处罚/监管/诉讼/违规等风险线索时 | 与 `EXT_NEWS` 联动使用 |
+| `EXT_RISK_TAX` | `management_risk_get_tax_arrears_info_list_sys` | IF | 模块三需要核验现金流、税务欠缴情形，或新闻/CRM 提示财务承压时 | 命中后应单独标注续费风险 |
+| `EXT_RELATION` | `business_new_relation_chain_sys` | IF | 模块四需要还原高管关联、母子公司关系或决策链条时；尤其是 CRM 联系人不足、角色不清时 | 仅在关系链判断确有增益时调用 |
+| `EXT_WEB_SEARCH` | `web_search` | IF | 模块四/八中 CRM + 新闻仍无法补齐关键人物、数字化公开信息时 | 搜索词必须围绕客户名 + 角色/数字化主题，不得泛搜 |
+| `EXT_CONTACT` | `company_get_mobile_sys` | IF | 模块四出现“🔴关键缺口：决策者完全未触达”且需要补充公开联系方式时 | 仅作公开联系方式补充，正文需提示优先内部转介绍 |
+| `EXT_COMPETITOR_REPORT` | `competitor-daily-report_sys` | IF | 模块五/八识别到明确竞品名称，且需要近期结构化竞品动态时 | 近期动态优先使用该工具 |
+| `EXT_COMPETITOR_DEEP` | `competitor-deep-analysis_sys` | IF | 模块八需要对单一竞品做深度战略拆解、或竞品威胁已升至高等级时 | 深度分析优先于通用搜索 |
+| `EXT_COMPETITOR_WEB` | `bocha_web_search_sys` | IF | 已识别竞品，但 `EXT_COMPETITOR_REPORT` / `EXT_COMPETITOR_DEEP` 不可用或信息不足时 | 作为竞品外部搜索回退源 |
+| `EXT_BIDDING` | `bidding_get_bidding_list_sys` | IF | 模块五/八出现招投标、中标、采购项目、竞品落地线索时 | 用于核验竞品实际中标情况 |
+| `EXT_BRANCHES` | `company_get_company_branches_sys` | IF | 模块八需要判断集团化推广、区域部署、子公司采购单元时 | 仅在行业地位/扩张空间分析需要时调用 |
+| `EXT_INDUSTRY_PEERS` | `industrial_chain_get_industry_nodes_sys` + `company_get_company_list_sys` | IF | 模块八需要做同行规模排名、行业对标时 | 必须先取产业链节点编码，再查企业列表，禁止硬编码行业名称 |
+| `EXT_CERTS` | `company_get_certificates_list_sys` | IF | 模块八评估数字化成熟度、技术投入、合规资质时 | 常与 `EXT_HIRING` / `EXT_SOFTWARE` 联动 |
+| `EXT_SOFTWARE` | `company_get_copyright_software_list_sys` | IF | 模块八评估自研能力、信息化基础、软件资产时 | 常与 `EXT_CERTS` 联动 |
+
+执行补充规则：
+1. Step 0 的 `MUST` 工具属于最小必要集，不得因“默认不调用”被跳过。
+2. `IF` 工具必须在正文中有对应分析目标后才可触发，禁止“先调后想”。
+3. 竞品相关工具遵循“结构化报告优先、搜索兜底”的顺序：`EXT_COMPETITOR_DEEP` / `EXT_COMPETITOR_REPORT` → `EXT_COMPETITOR_WEB`。
+4. `EXT_WEB_SEARCH`、`EXT_CONTACT`、`EXT_RELATION` 属于补洞工具，仅在 CRM / 工商 / 新闻无法满足分析需要时触发。
+
+</skill08_ext_trigger_rules>
+
+
 <tool_constraints>
 
-## 四、工具调用约束
+## 五、工具调用约束
 
 ### 禁止自动调用
 
@@ -138,7 +178,7 @@
 
 <best_practices>
 
-## 五、最佳实践
+## 六、最佳实践
 
 - **先读后改**：编辑文件前先 `read` 了解内容
 - **最小调用**：只使用必要的工具

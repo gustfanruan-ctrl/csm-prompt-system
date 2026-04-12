@@ -302,13 +302,17 @@ archive_writer 调用示例（SKILL-01 写入风险等级）
 
 ### _template.json
 
+> 规范要求：以下内嵌模板必须与 `files/clients/_template.json` 保持一致；新增字段时，实体模板、内嵌模板与 `archive_writer` 默认模板必须同步更新。
+
 ```json
 {
   "meta": {
-    "archive_version": "1.1",
+    "archive_version": "1.2",
     "created_at": "",
     "updated_at": "",
-    "updated_by_skill": ""
+    "updated_by_skill": "",
+    "metric_runtime": {},
+    "metric_policy_overrides": {}
   },
   "basic": {
     "customer_name": "",
@@ -370,7 +374,12 @@ archive_writer 调用示例（SKILL-01 写入风险等级）
     "customer_tier": null,
     "tier_assessed_at": null,
     "digital_maturity": null,
-    "bi_stage": null
+    "bi_stage": null,
+    "overall_health_index": null,
+    "overall_health_level": null,
+    "overall_health_breakdown": {},
+    "overall_health_coverage": null,
+    "overall_health_assessed_at": null
   },
   "contacts": [],
   "decision_chain": {
@@ -395,7 +404,8 @@ archive_writer 调用示例（SKILL-01 写入风险等级）
     "risk_assessments": [],
     "tier_changes": [],
     "upsell_assessments": [],
-    "renewal_assessments": []
+    "renewal_assessments": [],
+    "overall_health_scores": []
   },
   "open_items": {
     "unresolved": [],

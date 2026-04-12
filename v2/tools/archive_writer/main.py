@@ -925,8 +925,8 @@ async def execute(
         _set_in(archive, "basic.customer_name", customer_name)
         changed.append("basic.customer_name")
 
-    if _get_in(archive, "meta.archive_version") != "1.1":
-        _set_in(archive, "meta.archive_version", "1.1")
+    if _get_in(archive, "meta.archive_version") != "1.2":
+        _set_in(archive, "meta.archive_version", "1.2")
         if "meta.archive_version" not in changed:
             changed.append("meta.archive_version")
     if _is_empty(_get_in(archive, "meta.created_at")):

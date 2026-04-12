@@ -394,7 +394,7 @@
 **CREATE（创建）：**
 - 触发条件：Skill 执行时客户名称已确定，但 `files/clients/{safe_name(客户名称)}.json` 不存在
 - 执行：用 `write` 创建文件，填入已知字段，未知字段写 `null`，数组写 `[]`
-- 必填：`meta.archive_version` = "1.0"，`meta.created_at` = 当天日期，`meta.updated_by_skill` = 当前 Skill
+- 必填：`meta.archive_version` = "1.2"，`meta.created_at` = 当天日期，`meta.updated_by_skill` = 当前 Skill，`meta.metric_runtime` = `{}`，`meta.metric_policy_overrides` = `{}`
 
 **READ（读取）：**
 - 触发条件：任何 Skill 执行时客户名称已确定
@@ -447,13 +447,14 @@
 | SKILL-08 | basic.*（全字段）, scores.customer_tier, scores.tier_assessed_at, scores.crm_health_level, scores.digital_maturity, contacts, products.*, competitor.*, open_items.* |
 | SKILL-09 | contacts.*.last_interaction, open_items.*, notes |
 | SKILL-10 | notes | 保留写入权限，当前不自动触发存档，CSM 可通过 SKILL-09 手动录入 |
+| SKILL-SYNTHESIS | scores.overall_health_index, scores.overall_health_level, scores.overall_health_breakdown, scores.overall_health_coverage, scores.overall_health_assessed_at | 综合健康指数唯一写入方，其他 Skill 不得写入或消费该组字段 |
 | SKILL-END Step 5 | files/system/improvement_log.json（独立改进日志，非客户存档，不受客户名称校验约束） |
 | 用户直接告知 | basic.*, contacts, products.current_products |
 
 #### 历史数组滚动规则
 - 每次评分更新时，先将旧 scores 快照 push 到对应 history 数组头部（index 0）
 - 若数组长度 > 12，删除末尾记录
-- 适用于：health_scores, risk_assessments, tier_changes, upsell_assessments, renewal_assessments
+- 适用于：health_scores, risk_assessments, tier_changes, upsell_assessments, renewal_assessments, overall_health_scores
 
 #### 写入前校验
 每次 UPDATE 前执行：

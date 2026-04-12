@@ -42,6 +42,25 @@
 | ⑦ | `company_get_async_report_list_sys` | 企业财务数据：营收、利润、资产等，支撑行业地位判断和经营健康度评估 | → `EXT_FINANCIAL` |
 | ⑧ | `kms_reader_sys` | 检索 [KB-00] 方法论库（M01-M13）、竞品策略库、人物策略库，以及 [KB-01] 客户行业对应的指标体系和标杆数据 | → `EXT_KMS` |
 
+### Step 0.1：EXT 条件触发规则（SKILL-08 本地速查）
+以下 `EXT_*` 标记必须绑定到已注册 Moss 工具，且触发条件以 `protocols/tool-strategy.md` 中《SKILL-08 外部数据触发规则（EXT_* 注册表）》为准。若正文引用了未注册 EXT 标记，视为协议错误，必须在输出前修正。
+
+| EXT 标记 | 实际工具 | 触发条件（摘要） |
+|---------|---------|----------------|
+| `EXT_RISK_ABNORM` | `management_risk_get_oper_abnorm_list_sys` | 模块三需核验经营异常或外部风险时 |
+| `EXT_RISK_PUNISH` | `management_risk_get_punishment_bspub_list_sys` | 模块三出现处罚/监管/违规线索时 |
+| `EXT_RISK_TAX` | `management_risk_get_tax_arrears_info_list_sys` | 模块三需核验欠税/现金流风险时 |
+| `EXT_RELATION` | `business_new_relation_chain_sys` | 模块四需要补足高管关系链、母子公司关系时 |
+| `EXT_WEB_SEARCH` | `web_search` | 模块四/八中公开信息缺口无法由 CRM/新闻补足时 |
+| `EXT_CONTACT` | `company_get_mobile_sys` | 模块四出现“🔴关键缺口”且需补充公开联系方式时 |
+| `EXT_COMPETITOR_REPORT` | `competitor-daily-report_sys` | 模块五/八识别到明确竞品且需近期结构化动态时 |
+| `EXT_COMPETITOR_DEEP` | `competitor-deep-analysis_sys` | 模块八需对单一竞品做深度分析时 |
+| `EXT_COMPETITOR_WEB` | `bocha_web_search_sys` | 竞品报告不可用或信息不足时回退 |
+| `EXT_BIDDING` | `bidding_get_bidding_list_sys` | 需要核验竞品中标/招投标线索时 |
+| `EXT_BRANCHES` | `company_get_company_branches_sys` | 模块八需要评估分支推广/子公司采购单元时 |
+| `EXT_INDUSTRY_PEERS` | `industrial_chain_get_industry_nodes_sys` + `company_get_company_list_sys` | 模块八需同行对标时，先取节点编码再查企业 |
+| `EXT_CERTS` | `company_get_certificates_list_sys` | 模块八评估技术资质/数字化成熟度时 |
+| `EXT_SOFTWARE` | `company_get_copyright_software_list_sys` | 模块八评估自研能力/软件资产时 |
 
 ---
 
