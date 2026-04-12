@@ -2,7 +2,7 @@
 > **执行前自动加载（由 system-prompt.md 入口协议完成）：**
 > - protocols/execution-protocol.md（仅使用 retrieval_protocol / json_archive_protocol；不执行 skill_end_protocol）
 > - protocols/tool-strategy.md（仅用于约束；本 Skill 不调用外部工具）
-> - files/clients/{客户名称}.json（若训练基于真实客户）
+> - files/clients/{safe_name(客户名称)}.json（若训练基于真实客户；safe-name 规则同 archive_writer）
 ---
 
 # [SKILL-TRAINING] CSM 对话训练
@@ -59,7 +59,7 @@
 - `训练目标`：本轮对话想练什么（如摸底、异议处理、推进承诺）
 
 若用户基于真实客户训练：
-- 允许读取 `files/clients/{客户名称}.json` 作为背景输入
+- 允许按 archive_writer 相同 safe-name 规则读取 `files/clients/{safe_name(客户名称)}.json` 作为背景输入
 - 仅用于构建情境与评分参考，不对客户档案做自动修改
 
 若用户使用虚拟客户：

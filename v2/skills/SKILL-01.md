@@ -2,7 +2,7 @@
 > **执行前自动加载（由 system-prompt.md 入口协议完成）：**
 > - protocols/execution-protocol.md（检索 + JSON 存档 + 收尾协议）
 > - protocols/tool-strategy.md（工具策略 + 调用约束）
-> - files/clients/{客户名称}.json（若已知客户）
+> - files/clients/{safe_name(客户名称)}.json（若已知客户；safe-name 规则同 archive_writer）
 ---
 
 # [SKILL-01] 客户流失风险应对

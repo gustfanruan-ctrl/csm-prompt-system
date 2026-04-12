@@ -1,0 +1,100 @@
+{
+  "meta": {
+    "archive_version": "1.1",
+    "created_at": "",
+    "updated_at": "",
+    "updated_by_skill": ""
+  },
+  "basic": {
+    "customer_name": "",
+    "credit_code": null,
+    "industry": null,
+    "sub_industry": null,
+    "enterprise_scale": null,
+    "employee_count": null,
+    "industry_position": null,
+    "contract_amount": null,
+    "contract_expiry": null,
+    "service_fee_amount": null,
+    "decision_chain": {
+      "path": [],
+      "updated_at": null
+    }
+  },
+  "scores": {
+    "health_total": null,
+    "health_level": null,
+    "crm_health_signal": {
+      "level": null,
+      "follow_up_frequency": null,
+      "sentiment": null,
+      "external_risk": null,
+      "assessed_at": null,
+      "source": null,
+      "reason": null,
+      "evidence": []
+    },
+    "health_dimensions": {
+      "product_depth": null,
+      "relationship": null,
+      "value_realization": null,
+      "growth_potential": null,
+      "risk_signal": null,
+      "external_health": null
+    },
+    "health_击穿触发": null,
+    "health_scored_at": null,
+    "risk_level": null,
+    "risk_hit_conditions": [],
+    "risk_root_cause": null,
+    "risk_assessed_at": null,
+    "upsell_maturity_score": null,
+    "upsell_maturity_level": null,
+    "upsell_dimensions": {
+      "usage_maturity": null,
+      "need_clarity": null,
+      "budget_window": null,
+      "decision_chain": null,
+      "relationship_quality": null
+    },
+    "upsell_assessed_at": null,
+    "renewal_willingness": null,
+    "renewal_start_date": null,
+    "renewal_assessed_at": null,
+    "competitor_threat_level": null,
+    "customer_tier": null,
+    "tier_assessed_at": null,
+    "digital_maturity": null,
+    "bi_stage": null
+  },
+  "contacts": [],
+  "decision_chain": {
+    "path": [],
+    "updated_at": null
+  },
+  "products": {
+    "current_products": [],
+    "editor_count": null,
+    "dau": null,
+    "dau_trend": null,
+    "active_scenes_count": null,
+    "covered_departments": [],
+    "core_value_points": []
+  },
+  "competitor": {
+    "identified_competitors": [],
+    "overall_threat_level": null
+  },
+  "history": {
+    "health_scores": [],
+    "risk_assessments": [],
+    "tier_changes": [],
+    "upsell_assessments": [],
+    "renewal_assessments": []
+  },
+  "open_items": {
+    "unresolved": [],
+    "next_actions": []
+  },
+  "notes": []
+}

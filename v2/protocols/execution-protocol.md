@@ -45,7 +45,7 @@
 行业→卡片路径速查表见 `shared/industry-card-index.md`
 
 
-**Step 2.5：读取客户 JSON 存档** — 若客户名称已确定，用 `read` 读取 `files/clients/{客户名称}.json`。文件存在时，按「本文件 · 二、客户 JSON 存档协议 · JSON → 会话变量对照表」填充会话状态变量。文件不存在时跳过。此步骤在加载会话状态变量（Step 3）之前执行，确保 JSON 存档中的历史数据优先于空变量。
+**Step 2.5：读取客户 JSON 存档** — 若客户名称已确定，先按 `archive_writer` 的 safe-name 规则将客户名称解析为 `safe_name(客户名称)`，再用 `read` 读取 `files/clients/{safe_name(客户名称)}.json`。文件存在时，按「本文件 · 二、客户 JSON 存档协议 · JSON → 会话变量对照表」填充会话状态变量。文件不存在时跳过。此步骤在加载会话状态变量（Step 3）之前执行，确保 JSON 存档中的历史数据优先于空变量。
 
 **Step 3：加载会话状态变量** — 检查「模块三」中已填充的变量（含 Step 2.5 从 JSON 存档填充的变量），跳过已有信息的收集环节。
 
@@ -68,12 +68,14 @@
 
 ### 文件路径
 - 目录：`files/clients/`
-- 命名：`{客户名称}.json`（特殊字符替换为 `_`）
+- 默认文件名：`{safe_name(客户名称)}.json`
+- safe-name 规则与 `archive_writer._safe_name` 完全一致：去首尾空格；将 `\ / : * ? " < > |` 替换为 `_`；连续空白折叠为 `_`；最长保留 80 个字符；若结果为空则回退为 `未命名客户`
+- `_template.json` 与其他以下划线开头的 JSON 视为系统文件，不参与客户存档列举
 - 默认写入工具：`archive_writer`
 
 ### 协议原则
 1. **所有客户存档写入一律通过 `archive_writer` 执行**。Skill 层只负责组装 `patch`、`write_rules`、`history_pushes`、`array_merge_rules`，不得再编写手工 JSON 创建、读取、覆盖、history 滚动或 meta 更新时间步骤。
-2. **读取协议保持不变**：客户存档的读取仍按本文件检索协议中的 Step 2.5 执行，用于补充会话变量；本章节仅约束“写入与更新”。
+2. **所有客户存档的读取与列举必须使用同一套 safe-name 规则**：读取时先将客户名称归一化为 `safe_name(客户名称)` 再定位文件；列举时仅返回 `files/clients/*.json` 中不以下划线开头的客户文件（如需过滤 `_template.json` 也按此规则执行）。
 3. **字段冲突优先级**：用户直接提供 > 当前 Skill 明确产出 > 存档旧值。Skill 在构造 `patch` 时必须先完成冲突裁决，再将确定结果交给 `archive_writer`。
 4. **历史快照、数组合并、`write_if_null`、基础校验、`meta.updated_at` / `meta.updated_by_skill` 更新，统一由 `archive_writer` 负责**。
 5. **若 `archive_writer` 返回 `validation_failed` / `error` / `skipped`，Skill 仍可交付分析结果，但必须显式提示“⚠️ 存档写入未完成”并说明原因。**
@@ -178,11 +180,11 @@ Skill 结束后，如命中写入权限表，应统一构造以下载荷并调�
   "skill_name": "SKILL-01",
   "patch": {
     "scores": {
-      "risk_level": "🔴高",
+      "risk_level": "🔴严重风险",
       "risk_hit_conditions": ["合同 60 天内到期", "存在竞品试点"],
       "risk_root_cause": "续费意愿弱且存在替代风险",
       "risk_assessed_at": "2026-04-12",
-      "competitor_threat_level": "🔴高"
+      "competitor_threat_level": "🔴高威胁"
     },
     "competitor": {
       "identified_competitors": [
@@ -232,14 +234,14 @@ Skill 结束后，如命中写入权限表，应统一构造以下载荷并调�
 
 | 字段路径 | 合法枚举值 | 说明 |
 |---------|-----------|------|
-| scores.risk_level | `🔴高` / `🟡中` / `🟢低` | 风险等级 |
-| scores.competitor_threat_level | `🔴高` / `🟡中` / `🟢低` | 竞品威胁等级 |
-| scores.health_level | `健康` / `关注` / `预警` / `高危` / `新客基线` | 健康度结论 |
-| scores.renewal_willingness | `🟢高` / `🟡中` / `🔴低` | 续费意愿等级 |
-| scores.customer_tier | `S` / `A` / `B` / `C` | 客户分层 |
-| scores.digital_maturity | `L1起步级` / `L2单元级` / `L3流程级` / `L4体系级` / `L5经营级` | 数字化成熟度 |
+| scores.risk_level | `🔴严重风险` / `🟡中度风险` / `🟢低风险` | 风险等级 |
+| scores.competitor_threat_level | `🔴高威胁` / `🟡中威胁` / `🟢低威胁` | 竞品威胁等级 |
+| scores.health_level | `🟢绿色安全` / `🟡黄色预警` / `🔴红色危险` / `新客基线` | 健康度结论 |
+| scores.renewal_willingness | `强` / `中` / `弱` / `未知` | 续费意愿等级 |
+| scores.customer_tier | `第一层·业务破圈` / `第二层·保持触达` / `第三层·被动响应` | 客户分层 |
+| scores.digital_maturity | `L1初始级` / `L2单元级` / `L3流程级` / `L4网络级` / `L5生态级` | 数字化成熟度 |
 | scores.bi_stage | `阶段01` / `阶段02` / `阶段03` / `阶段04` / `阶段05` | BI 客户运营阶段 |
-| scores.crm_health_signal.level | `healthy` / `needs_attention` / `alert` | CRM 信号等级 |
+| scores.crm_health_signal.level | `🟢健康` / `🟡需关注` / `🔴预警` | CRM 信号等级 |
 | contacts[].attitude | `支持` / `中立` / `抵触` / `未知` | 干系人态度 |
 | contacts[].interaction_depth | `浅` / `中` / `深` / `未知` | 互动深度 |
 | competitor.identified_competitors[].presence_type | `已上线` / `试点中` / `POC中` / `评估中` / `传闻` / `未知` | 竞品存在形态 |
@@ -266,7 +268,16 @@ Skill 结束后，如命中写入权限表，应统一构造以下载荷并调�
 2. `date` / `*_at` / `*_date` / `contract_expiry` / `last_updated` 等日期字段格式必须为 `YYYY-MM-DD`（或带完整时间戳）
 3. `history.*` 数组长度不得超过 12
 4. 枚举字段必须落在本文件「枚举标准表」允许范围内
-5. Skill 若声明了数值型评分字段，需保证其范围满足对应 Skill 规则
+5. 数值型评分字段必须满足以下范围：
+   - `scores.health_total`：0-100
+   - `scores.health_dimensions.product_depth`：0-25
+   - `scores.health_dimensions.relationship`：0-20
+   - `scores.health_dimensions.value_realization`：0-20
+   - `scores.health_dimensions.growth_potential`：0-15
+   - `scores.health_dimensions.risk_signal`：0-10
+   - `scores.health_dimensions.external_health`：0-10
+   - `scores.upsell_maturity_score`：0-10
+   - `scores.upsell_dimensions.usage_maturity` / `need_clarity` / `budget_window` / `decision_chain` / `relationship_quality`：0-2
 
 校验失败时，`archive_writer` 返回 `validation_failed`，Skill 回复中必须标注：`⚠️ 存档写入失败：{原因}`。
 

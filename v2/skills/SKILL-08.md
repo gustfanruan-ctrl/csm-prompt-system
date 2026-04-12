@@ -2,7 +2,7 @@
 > **执行前自动加载（由 system-prompt.md 入口协议完成）：**
 > - protocols/execution-protocol.md（检索 + JSON 存档 + 收尾协议）
 > - protocols/tool-strategy.md（工具策略 + 调用约束）
-> - files/clients/{客户名称}.json（若已知客户）
+> - files/clients/{safe_name(客户名称)}.json（若已知客户；safe-name 规则同 archive_writer）
 ---
 
 # [SKILL-08] 客户跟踪分析（CRM → HTML 客户档案）
@@ -466,9 +466,8 @@
 | `web_search` | 网络搜索 | 补充搜索高管信息/数字化报道 | 条件 |
 | `industrial_chain_get_industry_nodes_sys` | 产业链 | 行业节点编码（必须先调用） | 条件 |
 | `company_get_company_list_sys` | 企业查询 | 同行企业搜索，支撑模块八 8a | 条件（依赖节点编码） |
-| `read` | 文件操作 | 读取客户 JSON 存档 `files/clients/{客户名称}.json` | 条件（仅在需要人工核验旧档时） |
-| `write` | 文件操作 | 写回客户 JSON 存档 | 条件（底层已由 `archive_writer` 统一封装） |
-| `archive_writer` | 自定义工具 | 基于结构化 patch 稳定写入客户 JSON 存档，处理 history、write_if_null 与校验 | 必选 |
+| `read` | 文件操作 | 按 archive_writer 相同 safe-name 规则读取客户 JSON 存档 `files/clients/{safe_name(客户名称)}.json` | 条件（仅在需要人工核验旧档时） |
+| `archive_writer` | 自定义工具 | 基于结构化 patch 稳定写入客户 JSON 存档，处理 history、write_if_null / signal_only / overwrite、镜像字段同步与校验 | 必选 |
 | `customer_profile_html_renderer` | 自定义工具 | 基于结构化载荷稳定渲染 HTML 客户档案并保存文件 | 必选 |
 | `read_document` | 文件操作 | 读取用户上传的 Excel/CSV 数据 | 必选 |
 | `read` | 文件操作 | 读取用户上传的上一版 HTML 文件（增量模式） | 条件（模式二） |
@@ -543,7 +542,7 @@
   - `open_items.next_actions` 使用 `append`
 
 **执行约束：**
-1. `archive_writer` 负责：读取/创建文件、write_if_null、signal_only、tier history 滚动、基础校验与 `meta` 更新。
+1. `archive_writer` 负责：读取/创建文件、write_if_null / signal_only / overwrite、decision_chain 镜像同步、tier history 滚动、基础校验与 `meta` 更新。
 2. 若工具返回失败，必须显式提示「⚠️ 存档写入失败」，且不得假装已经完成归档。
 3. Step 4 HTML 渲染继续使用 `customer_profile_html_renderer`；Skill 只输出 `PROFILE_RENDER_PAYLOAD`，不再直接拼接 HTML。
 4. 所有 downstream Skill 默认以本工具落盘后的 JSON 为唯一最新档案来源。

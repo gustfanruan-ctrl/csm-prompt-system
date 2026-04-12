@@ -3,10 +3,43 @@ import json
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SAFE_RE = re.compile(r'[\\/:*?"<>|]+')
+
+ALLOWED_ENUMS: Dict[str, List[str]] = {
+    "scores.health_level": ["🟢绿色安全", "🟡黄色预警", "🔴红色危险", "新客基线"],
+    "scores.risk_level": ["🔴严重风险", "🟡中度风险", "🟢低风险"],
+    "scores.upsell_maturity_level": ["🟢高度成熟", "🟡基本成熟", "🟠尚未成熟", "🔴不建议增购"],
+    "scores.renewal_willingness": ["强", "中", "弱", "未知"],
+    "scores.competitor_threat_level": ["🔴高威胁", "🟡中威胁", "🟢低威胁"],
+    "scores.digital_maturity": ["L1初始级", "L2单元级", "L3流程级", "L4网络级", "L5生态级"],
+    "scores.customer_tier": ["第一层·业务破圈", "第二层·保持触达", "第三层·被动响应"],
+    "scores.crm_health_signal.level": ["🟢健康", "🟡需关注", "🔴预警"],
+    "scores.bi_stage": ["阶段01", "阶段02", "阶段03", "阶段04", "阶段05"],
+    "contacts[].attitude": ["支持", "中立", "抵触", "未知"],
+    "contacts[].interaction_depth": ["浅", "中", "深", "未知"],
+    "competitor.identified_competitors[].presence_type": ["已上线", "试点中", "POC中", "评估中", "传闻", "未知"],
+    "open_items.unresolved[].priority": ["high", "medium", "low"],
+    "open_items.unresolved[].status": ["待处理", "进行中", "已完成", "已取消"],
+}
+
+NUMERIC_RANGES: Dict[str, Tuple[float, float]] = {
+    "scores.health_total": (0, 100),
+    "scores.health_dimensions.product_depth": (0, 25),
+    "scores.health_dimensions.relationship": (0, 20),
+    "scores.health_dimensions.value_realization": (0, 20),
+    "scores.health_dimensions.growth_potential": (0, 15),
+    "scores.health_dimensions.risk_signal": (0, 10),
+    "scores.health_dimensions.external_health": (0, 10),
+    "scores.upsell_maturity_score": (0, 10),
+    "scores.upsell_dimensions.usage_maturity": (0, 2),
+    "scores.upsell_dimensions.need_clarity": (0, 2),
+    "scores.upsell_dimensions.budget_window": (0, 2),
+    "scores.upsell_dimensions.decision_chain": (0, 2),
+    "scores.upsell_dimensions.relationship_quality": (0, 2),
+}
 
 DEFAULT_TEMPLATE = {
     "meta": {
@@ -26,6 +59,10 @@ DEFAULT_TEMPLATE = {
         "contract_amount": None,
         "contract_expiry": None,
         "service_fee_amount": None,
+        "decision_chain": {
+            "path": [],
+            "updated_at": None,
+        },
     },
     "scores": {
         "health_total": None,
@@ -148,7 +185,7 @@ def _load_template() -> Dict[str, Any]:
     return copy.deepcopy(DEFAULT_TEMPLATE)
 
 
-def _load_archive(path: Path, create_if_missing: bool) -> (Dict[str, Any], bool):
+def _load_archive(path: Path, create_if_missing: bool) -> Tuple[Dict[str, Any], bool]:
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8")), False
     if not create_if_missing:
@@ -195,6 +232,70 @@ def _deep_resolve(value: Any, source: Dict[str, Any]):
     return copy.deepcopy(value)
 
 
+def _merge_defaults(target: Any, defaults: Any, path: str, changed: List[str]) -> Any:
+    if isinstance(defaults, dict):
+        if not isinstance(target, dict):
+            if path:
+                changed.append(path)
+            return copy.deepcopy(defaults)
+        for key, default_value in defaults.items():
+            child_path = f"{path}.{key}" if path else key
+            if key not in target:
+                target[key] = copy.deepcopy(default_value)
+                changed.append(child_path)
+            else:
+                target[key] = _merge_defaults(target[key], default_value, child_path, changed)
+        return target
+    if isinstance(defaults, list):
+        if target is None:
+            if path:
+                changed.append(path)
+            return copy.deepcopy(defaults)
+        return target
+    if target is None:
+        if path:
+            changed.append(path)
+        return copy.deepcopy(defaults)
+    return target
+
+
+def _normalize_decision_chain(value: Any) -> Dict[str, Any]:
+    if isinstance(value, dict):
+        path = value.get("path")
+        updated_at = value.get("updated_at")
+        if path is None:
+            path = []
+        if not isinstance(path, list):
+            path = [path]
+        return {"path": copy.deepcopy(path), "updated_at": updated_at}
+    if isinstance(value, list):
+        return {"path": copy.deepcopy(value), "updated_at": None}
+    return {"path": [], "updated_at": None}
+
+
+def _sync_decision_chain_mirror(archive: Dict[str, Any], changed: List[str]) -> None:
+    top = _normalize_decision_chain(_get_in(archive, "decision_chain"))
+    basic = _normalize_decision_chain(_get_in(archive, "basic.decision_chain"))
+
+    top_changed = any(path == "decision_chain" or path.startswith("decision_chain.") for path in changed)
+    basic_changed = any(path == "basic.decision_chain" or path.startswith("basic.decision_chain.") for path in changed)
+
+    canonical = top
+    if basic_changed and not top_changed:
+        canonical = basic
+    elif not top.get("path") and top.get("updated_at") is None and (basic.get("path") or basic.get("updated_at") is not None):
+        canonical = basic
+
+    if _get_in(archive, "decision_chain") != canonical:
+        _set_in(archive, "decision_chain", copy.deepcopy(canonical))
+        if "decision_chain" not in changed:
+            changed.append("decision_chain")
+    if _get_in(archive, "basic.decision_chain") != canonical:
+        _set_in(archive, "basic.decision_chain", copy.deepcopy(canonical))
+        if "basic.decision_chain" not in changed:
+            changed.append("basic.decision_chain")
+
+
 def _rule_for(path: str, write_rules: Dict[str, str]) -> str:
     if path in write_rules:
         return write_rules[path]
@@ -205,7 +306,7 @@ def _rule_for(path: str, write_rules: Dict[str, str]) -> str:
             if len(prefix) > len(best_prefix):
                 best_prefix = prefix
                 best_rule = rule
-    return best_rule
+    return best_rule if best_rule in {"write", "write_if_null", "signal_only", "overwrite"} else "write"
 
 
 def _array_rule_for(path: str, array_rules: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -253,9 +354,15 @@ def _merge_patch(target: Dict[str, Any], patch: Dict[str, Any], base_path: str, 
         existing = target.get(key) if isinstance(target, dict) else None
         rule = _rule_for(path, write_rules)
 
+        if rule == "write_if_null" and not _is_empty(existing):
+            skipped.append(path)
+            continue
+
         if isinstance(incoming, dict):
-            if rule == "write_if_null" and not _is_empty(existing):
-                skipped.append(path)
+            if rule == "overwrite":
+                if existing != incoming:
+                    target[key] = copy.deepcopy(incoming)
+                    changed.append(path)
                 continue
             if not isinstance(existing, dict):
                 target[key] = {}
@@ -264,18 +371,12 @@ def _merge_patch(target: Dict[str, Any], patch: Dict[str, Any], base_path: str, 
             continue
 
         if isinstance(incoming, list):
-            if rule == "write_if_null" and not _is_empty(existing):
-                skipped.append(path)
-                continue
-            merged = _merge_array(existing, incoming, path, array_rules)
+            merged = copy.deepcopy(incoming) if rule == "overwrite" else _merge_array(existing, incoming, path, array_rules)
             if existing != merged:
                 target[key] = merged
                 changed.append(path)
             continue
 
-        if rule == "write_if_null" and not _is_empty(existing):
-            skipped.append(path)
-            continue
         if existing != incoming:
             target[key] = copy.deepcopy(incoming)
             changed.append(path)
@@ -332,6 +433,101 @@ def _validate_history_lengths(archive: Dict[str, Any], errors: List[str]) -> Non
             errors.append(f"history.{key} 长度超过 12")
 
 
+def _validate_enum(path: str, value: Any, errors: List[str]) -> None:
+    allowed = ALLOWED_ENUMS.get(path)
+    if value in (None, "") or not allowed:
+        return
+    if value not in allowed:
+        errors.append(f"枚举字段非法：{path}={value}")
+
+
+def _validate_enums(archive: Dict[str, Any], errors: List[str]) -> None:
+    direct_paths = [
+        "scores.health_level",
+        "scores.risk_level",
+        "scores.upsell_maturity_level",
+        "scores.renewal_willingness",
+        "scores.competitor_threat_level",
+        "scores.digital_maturity",
+        "scores.customer_tier",
+        "scores.crm_health_signal.level",
+        "scores.bi_stage",
+    ]
+    for path in direct_paths:
+        _validate_enum(path, _get_in(archive, path), errors)
+
+    contacts = archive.get("contacts", [])
+    if isinstance(contacts, list):
+        for item in contacts:
+            if not isinstance(item, dict):
+                continue
+            _validate_enum("contacts[].attitude", item.get("attitude"), errors)
+            _validate_enum("contacts[].interaction_depth", item.get("interaction_depth"), errors)
+
+    competitors = _get_in(archive, "competitor.identified_competitors", [])
+    if isinstance(competitors, list):
+        for item in competitors:
+            if not isinstance(item, dict):
+                continue
+            _validate_enum("competitor.identified_competitors[].presence_type", item.get("presence_type"), errors)
+
+    unresolved = _get_in(archive, "open_items.unresolved", [])
+    if isinstance(unresolved, list):
+        for item in unresolved:
+            if not isinstance(item, dict):
+                continue
+            _validate_enum("open_items.unresolved[].priority", item.get("priority"), errors)
+            _validate_enum("open_items.unresolved[].status", item.get("status"), errors)
+
+
+def _validate_structure(archive: Dict[str, Any], errors: List[str]) -> None:
+    crm_signal = _get_in(archive, "scores.crm_health_signal")
+    if not isinstance(crm_signal, dict):
+        errors.append("scores.crm_health_signal 必须为 object")
+
+    top_chain = _get_in(archive, "decision_chain")
+    if not isinstance(top_chain, dict):
+        errors.append("decision_chain 必须为 object")
+    elif not isinstance(top_chain.get("path"), list):
+        errors.append("decision_chain.path 必须为数组")
+
+    basic_chain = _get_in(archive, "basic.decision_chain")
+    if not isinstance(basic_chain, dict):
+        errors.append("basic.decision_chain 必须为 object")
+    elif not isinstance(basic_chain.get("path"), list):
+        errors.append("basic.decision_chain.path 必须为数组")
+
+
+def _validate_number_range(path: str, value: Any, errors: List[str]) -> None:
+    if value in (None, ""):
+        return
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        errors.append(f"数值字段类型非法：{path}={value}")
+        return
+    low, high = NUMERIC_RANGES[path]
+    if value < low or value > high:
+        errors.append(f"数值字段越界：{path}={value}（允许范围 {low}-{high}）")
+
+
+def _validate_numeric_ranges(archive: Dict[str, Any], errors: List[str]) -> None:
+    for path in [
+        "scores.health_total",
+        "scores.health_dimensions.product_depth",
+        "scores.health_dimensions.relationship",
+        "scores.health_dimensions.value_realization",
+        "scores.health_dimensions.growth_potential",
+        "scores.health_dimensions.risk_signal",
+        "scores.health_dimensions.external_health",
+        "scores.upsell_maturity_score",
+        "scores.upsell_dimensions.usage_maturity",
+        "scores.upsell_dimensions.need_clarity",
+        "scores.upsell_dimensions.budget_window",
+        "scores.upsell_dimensions.decision_chain",
+        "scores.upsell_dimensions.relationship_quality",
+    ]:
+        _validate_number_range(path, _get_in(archive, path), errors)
+
+
 def _validate_archive(archive: Dict[str, Any]) -> List[str]:
     errors: List[str] = []
     customer_name = _get_in(archive, "basic.customer_name")
@@ -339,6 +535,9 @@ def _validate_archive(archive: Dict[str, Any]) -> List[str]:
         errors.append("basic.customer_name 不能为空")
     _validate_dates(archive, "", errors)
     _validate_history_lengths(archive, errors)
+    _validate_structure(archive, errors)
+    _validate_enums(archive, errors)
+    _validate_numeric_ranges(archive, errors)
     return errors
 
 
@@ -372,21 +571,39 @@ async def execute(
             "message": f"存档不存在且 create_if_missing=false：{target_path}",
             "file_path": str(target_path),
         }
+    except Exception as exc:
+        return {
+            "status": "error",
+            "message": f"读取存档失败：{exc}",
+            "file_path": str(target_path),
+        }
+
+    if not isinstance(archive, dict):
+        return {
+            "status": "error",
+            "message": "存档内容不是合法 JSON object。",
+            "file_path": str(target_path),
+        }
 
     changed: List[str] = []
     skipped: List[str] = []
+
+    archive = _merge_defaults(archive, copy.deepcopy(DEFAULT_TEMPLATE), "", changed)
 
     if _is_empty(_get_in(archive, "basic.customer_name")):
         _set_in(archive, "basic.customer_name", customer_name)
         changed.append("basic.customer_name")
 
-    if _is_empty(_get_in(archive, "meta.archive_version")):
+    if _get_in(archive, "meta.archive_version") != "1.1":
         _set_in(archive, "meta.archive_version", "1.1")
-        changed.append("meta.archive_version")
-    if created and _is_empty(_get_in(archive, "meta.created_at")):
+        if "meta.archive_version" not in changed:
+            changed.append("meta.archive_version")
+    if _is_empty(_get_in(archive, "meta.created_at")):
         _set_in(archive, "meta.created_at", _today())
-        changed.append("meta.created_at")
+        if "meta.created_at" not in changed:
+            changed.append("meta.created_at")
 
+    _sync_decision_chain_mirror(archive, changed)
     _apply_history_pushes(archive, history_pushes or [], changed)
     _merge_patch(
         archive,
@@ -397,6 +614,7 @@ async def execute(
         changed,
         skipped,
     )
+    _sync_decision_chain_mirror(archive, changed)
 
     _set_in(archive, "meta.updated_at", _today())
     _set_in(archive, "meta.updated_by_skill", skill_name)

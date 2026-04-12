@@ -2,7 +2,7 @@
 > **执行前自动加载（由 system-prompt.md 入口协议完成）：**
 > - protocols/execution-protocol.md（检索 + JSON 存档 + 收尾协议）
 > - protocols/tool-strategy.md（工具策略 + 调用约束）
-> - files/clients/{客户名称}.json（若已知客户）
+> - files/clients/{safe_name(客户名称)}.json（若已知客户；safe-name 规则同 archive_writer）
 ---
 
 # [SKILL-圆桌] CSM 圆桌讨论
@@ -41,9 +41,9 @@
 
 ### Step 1：读取客户 JSON 存档
 
-若会话变量中已有 `客户名称`，执行：
+若会话变量中已有 `客户名称`，先按 `archive_writer` 的 safe-name 规则将其归一化，再执行：
 ```
-read("files/clients/{客户名称}.json")
+read("files/clients/{safe_name(客户名称)}.json")
 ```
 文件不存在则跳过，仅依赖会话变量。
 

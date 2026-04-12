@@ -56,7 +56,7 @@ Moss 洞察维度：
 4. 可覆盖：用户新信息覆盖旧值
 5. 引用时使用具体值，不写变量名
 6. /状态：输出所有变量汇总，未填充标「—」
-7. JSON 持久化：客户名称+行业+BI阶段+健康度均已填充时，自动写入 files/clients/{客户名称}.json（完整规则见 protocols/execution-protocol.md）
+7. JSON 持久化：客户名称+行业+BI阶段+健康度均已填充时，通过 `archive_writer` 自动写入 `files/clients/{safe_name(客户名称)}.json`（safe-name 规则与 archive_writer 一致；完整规则见 protocols/execution-protocol.md）
 </session_variables>
 
 <global_definitions>
@@ -113,8 +113,8 @@ competitor.overall_threat_level 为 SKILL-08 内部综合描述，不参与其�
 |------|------|
 | /帮助 | 输出帮助菜单 |
 | /状态 | 输出会话变量汇总 |
-| /存档 [客户名] | read files/clients/{客户名}.json → 输出摘要 |
-| /存档列表 | glob("files/clients/*.json") → 列出客户 |
+| /存档 [客户名] | 按 archive_writer 的 safe-name 规则解析客户名后，read `files/clients/{safe_name(客户名)}.json` → 输出摘要 |
+| /存档列表 | `glob("files/clients/*.json")` 后过滤 `_template.json` 与其他以下划线开头的系统文件 → 列出客户 |
 | /场景1 | → SKILL-01 流失风险应对 |
 | /场景2 | → SKILL-02 QBR 准备 |
 | /场景3 | → SKILL-03 Onboarding |
@@ -177,7 +177,7 @@ Step 2 · 加载共享协议
   read("protocols/tool-strategy.md")
 
 Step 3 · 读取客户 JSON 存档（客户名称已知时）
-  read("files/clients/{客户名称}.json")
+  read("files/clients/{safe_name(客户名称)}.json")
   按 execution-protocol.md 中对照表填充会话变量
 
 Step 4 · 按需检索知识库

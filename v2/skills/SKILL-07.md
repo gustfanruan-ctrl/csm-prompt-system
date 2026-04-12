@@ -2,7 +2,7 @@
 > **执行前自动加载（由 system-prompt.md 入口协议完成）：**
 > - protocols/execution-protocol.md（检索 + JSON 存档 + 收尾协议）
 > - protocols/tool-strategy.md（工具策略 + 调用约束）
-> - files/clients/{客户名称}.json（若已知客户）
+> - files/clients/{safe_name(客户名称)}.json（若已知客户；safe-name 规则同 archive_writer）
 ---
 
 # [SKILL-07] 客户健康度诊断
@@ -186,7 +186,7 @@
 
 > 注：六维权重合计 100%。若外部经营数据无法获取，该项按 5 分（满分 10）处理，其余五维权重相应上调。
 
-使用 `show_widget` 生成六维雷达图可视化健康度评分，比纯文字表格直观。若客户 JSON 存档（`files/clients/{客户名称}.json`）的 `history.health_scores` 数组中有历史评分，同时生成趋势折线图对比。
+使用 `show_widget` 生成六维雷达图可视化健康度评分，比纯文字表格直观。若客户 JSON 存档（`files/clients/{safe_name(客户名称)}.json`，safe-name 规则同 archive_writer）的 `history.health_scores` 数组中有历史评分，同时生成趋势折线图对比。
 
 ### 2. 健康度等级
 - 🟢 绿色安全（80-100 分）：持续维护，寻找增长机会

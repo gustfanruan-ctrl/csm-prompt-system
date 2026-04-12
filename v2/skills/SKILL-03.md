@@ -2,7 +2,7 @@
 > **执行前自动加载（由 system-prompt.md 入口协议完成）：**
 > - protocols/execution-protocol.md（检索 + JSON 存档 + 收尾协议）
 > - protocols/tool-strategy.md（工具策略 + 调用约束）
-> - files/clients/{客户名称}.json（若已知客户）
+> - files/clients/{safe_name(客户名称)}.json（若已知客户；safe-name 规则同 archive_writer）
 ---
 
 # [SKILL-03] 新客户 Onboarding 计划
@@ -157,7 +157,7 @@ Onboarding 计划生成后，统一调用 `archive_writer` 完成新客户初始
 - `write_rules`：
   - `scores.bi_stage` = `write_if_null`
 - `patch`：
-  - `meta.archive_version` = "1.0"
+  - `meta.archive_version` = "1.1"（如旧档为 1.0，由 `archive_writer` 升级）
   - `basic.customer_name`
   - `basic.industry`（若已知）
   - `basic.enterprise_scale`（若已知）

@@ -1,15 +1,15 @@
 {
   "name": "archive_writer",
-  "description": "Safely create, validate, merge, and write customer archive JSON files with deterministic rules, history rotation, write_if_null support, and array upsert/append behaviors.",
+  "description": "Safely resolve archive paths with the archive_writer safe-name rule, create/upgrade customer archive JSON files, validate structures/enums/numeric ranges, merge patches, rotate history, and write results with deterministic behavior.",
   "display_name": "客户存档写入器",
-  "description_zh": "按统一协议创建/读取客户 JSON 存档，执行结构化 merge、history 滚动、write_if_null、数组 upsert/append 与基础校验，并返回变更摘要。",
+  "description_zh": "按统一 safe-name 规则定位客户 JSON 存档，创建/升级至 1.1 版本，执行结构化 merge、history 滚动、write_if_null / signal_only / overwrite、decision_chain 镜像同步、数值/枚举/结构校验，并返回变更摘要。",
   "timeout": 90,
   "retry": 0,
   "max_result_size": 16000,
   "params": {
     "customer_name": {
       "type": "string",
-      "description": "Customer name used to locate files/clients/{customer_name}.json when file_path is not provided."
+      "description": "Customer name used to resolve the default path files/clients/{safe_name(customer_name)}.json when file_path is not provided."
     },
     "skill_name": {
       "type": "string",
@@ -17,12 +17,12 @@
     },
     "patch": {
       "type": "object",
-      "description": "Nested archive patch object to merge into the current archive. Example: {scores:{risk_level:'🔴高'}, meta:{updated_at:'2026-04-12'}}.",
+      "description": "Nested archive patch object to merge into the current archive. Example: {scores:{risk_level:'🔴严重风险'}, meta:{updated_at:'2026-04-12'}}.",
       "default": {}
     },
     "write_rules": {
       "type": "object",
-      "description": "Optional dotted-path write mode map. Supported values: write, write_if_null, signal_only. Prefix matching is supported.",
+      "description": "Optional dotted-path write mode map. Supported values: write, write_if_null, signal_only, overwrite. Prefix matching is supported.",
       "default": {}
     },
     "history_pushes": {
@@ -47,7 +47,7 @@
     },
     "file_path": {
       "type": "string",
-      "description": "Optional explicit target file path. When empty, the tool writes to files/clients/{customer_name}.json under the repository root.",
+      "description": "Optional explicit target file path. When empty, the tool writes to files/clients/{safe_name(customer_name)}.json under the repository root using the same safe-name rule for reads and writes.",
       "default": ""
     }
   }
