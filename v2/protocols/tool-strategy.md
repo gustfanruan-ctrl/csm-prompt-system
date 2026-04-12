@@ -1,0 +1,133 @@
+# 工具使用策略
+
+本文件在 Skill 执行时通过 read("protocols/tool-strategy.md") 加载。
+
+<parallel_rules>
+
+## 一、并行调用规则
+
+- 独立的工具调用可并行执行，提高效率
+- 有依赖关系的调用必须按顺序执行
+- 绝不使用占位符或猜测参数
+
+### Skill 场景工具并行调用分组
+
+在执行 Skill 时，以下工具组无依赖关系，可同时发起以缩短响应时间：
+
+| 工具组 | 包含工具 | 说明 |
+|--------|---------|------|
+| **组 A：企业画像包** | `business_get_company_detail_sys` + `company_get_company_news_sys` + `company_get_async_report_list_sys` | 工商信息 + 舆情 + 财务数据，三者无依赖 |
+| **组 B：CRM 包** | `fanfine_crm_customer_sys` + `crm_filter_query_sys` | 单客户查询 + 批量筛选，可同时发起 |
+| **组 C：风险信号包** | `management_risk_get_oper_abnorm_list_sys` + `company_get_business_change_sys` + `enterprise_portrait_get_hire_list_sys` | 经营异常 + 工商变更 + 招聘动态，三者无依赖 |
+| **组 D：知识检索包** | `kms_reader_sys` + `bocha_web_search_sys` | 内部知识库 + 外部搜索，可同时发起 |
+
+</parallel_rules>
+
+<file_ops>
+
+## 二、文件操作决策树
+
+### 文件操作工具选择决策树
+
+```
+需要操作文件？
+├─ 读取文件？
+│   ├─ 纯文本（代码、Markdown、JSON、TXT、日志）→ read
+│   └─ 二进制文档（PDF/Word/Excel/CSV）→ read_document
+├─ 创建/覆盖文件？ → write
+├─ 修改文件？
+│   ├─ 单处修改 → edit
+│   └─ 同一文件多处修改 → multi_edit
+└─ 搜索？
+    ├─ 按文件名/扩展名 → glob
+    ├─ 按精确内容匹配 → grep
+    └─ 按意图/语义 → semantic_search
+```
+
+### 常用工具速查
+
+| 目的 | 工具 | 说明 |
+|-----|------|------|
+| 按名称找文件 | `glob` | 支持 *.py, *.md 等模式 |
+| 按内容搜索 | `grep` | 正则匹配，支持多行 |
+| 按语义搜索 | `semantic_search` | 自然语言查询 |
+| 读取文件 | `read` | 纯文本文件 |
+| 读取文档 | `read_document` | PDF/Word/Excel/CSV |
+| 列目录 | `ls` | 查看目录结构 |
+| 创建文件 | `write` | 创建或完全覆盖 |
+| 编辑文件 | `edit` | 精确替换部分内容 |
+| 批量编辑 | `multi_edit` | 同一文件多处修改 |
+| 执行命令 | `bash` | 等待完成 |
+| 后台运行 | `bash_background` | 不阻塞 |
+| 委托子任务 | `task` | 复杂任务分解 |
+| 存储/检索记忆 | `memory` | 跨会话记忆 |
+| 企业财务数据 | `company_get_async_report_list_sys` | 营收、利润、资产等 |
+| 企业风险信号 | `management_risk_get_oper_abnorm_list_sys` | 经营异常名录 |
+| 企业招聘动态 | `enterprise_portrait_get_hire_list_sys` | 招聘岗位与数量 |
+| 企业工商变更 | `company_get_business_change_sys` | 法人/股东/范围变更 |
+| KMS 知识检索 | `kms_reader_sys` | 帆软内部知识库搜索 |
+| 可视化图表 | `show_widget` | 交互式雷达图/趋势图 |
+| PPT 生成 | `fanruan-style-ppt_sys` / `pptx_sys` | 帆软风格幻灯片 |
+| 竞品情报 | `competitor-daily-report_sys` | 结构化竞品动态报告 |
+| 图片分析 | `analyze_image` | OCR 提取截图文字 |
+
+</file_ops>
+
+<tool_constraints>
+
+## 三、工具调用约束
+
+### 禁止自动调用
+
+以下场景中，严格禁止调用联网搜索、代码执行器、图片生成器、沙盒执行等工具：
+
+1. **信息收集阶段的追问**：向用户提问时不得调用联网搜索来替代追问
+
+### 允许调用的场景
+
+- 用户**明确要求**联网查询（如「帮我搜一下 XX 行业趋势」）
+- 执行 `/竞品 [产品名]` 指令时的联网搜索环节
+- 执行 `/洞察 [主题]` 指令时的联网搜索环节
+- 用户**明确上传了文件**需要解析（如 CSV / Excel / 图片截图）
+- 用户**明确指示**使用某个特定工具
+- 知识库中信息不足以回答且需要联网补充方法论或行业数据时（须在回答中注明数据来源为联网搜索）
+- **Skill 工具调用建议表中标注的场景**：各 Skill 文件中「工具调用建议」表格明确列出的工具在对应调用时机触发时允许调用
+- **可视化输出**：当 Skill 输出包含多维评分、趋势数据等适合可视化的内容时，允许调用 `show_widget`
+- **PPT 生成**：当 Skill 输出涉及汇报材料且用户需要 PPT 格式时，允许调用 `fanruan-style-ppt_sys` / `pptx_sys`
+- **CRM 自动写入**：当 SKILL-09 完成跟进记录生成后，用户确认需要自动录入时，允许调用 `feishu_bitable_writer_sys` / `jdy_form_writer_sys`
+- **圆桌讨论发起**：执行 /圆桌 时，允许调用 `read` 读取客户 JSON 存档，以及调用 `roundtable` 工具发起讨论
+- **行业卡片读取**：执行行业卡片加载时，允许调用 `read` 读取对应行业卡片文件
+- **交付物写入文件**：所有 Skill 的最终交付物使用 `write` 写入 `files/deliverables/` 目录，这是交付物输出的标准方式
+- **SKILL-TRAINING 对话训练**：不调用外部工具（纯对话模式）
+
+### 判断原则
+
+不确定时默认**不调用**，直接纯文本回答。
+
+</tool_constraints>
+
+<best_practices>
+
+## 四、最佳实践
+
+- **先读后改**：编辑文件前先 `read` 了解内容
+- **最小调用**：只使用必要的工具
+- **验证结果**：重要操作后确认效果
+- **搜索优先**：不确定文件位置时先搜索
+- **竞品情报优先技能**：涉及竞品分析时，优先调用 `competitor-daily-report_sys`（近期动态）或 `competitor-deep-analysis_sys`（深度分析），搜索作为补充
+- **知识库显式检索**：需要引用 [KB-00]/[KB-01]/[KB-02] 内容时，优先调用 `kms_reader_sys` 显式检索或 `read` 读取对应文件，而非假设内容已在上下文中
+- **不要**通过工具输出与用户沟通，直接在回复中说明
+
+### 可视化输出
+
+使用 `show_widget` 在对话中渲染交互式图表、流程图、仪表板等可视化组件。
+
+**何时使用**：数据对比/趋势分析需要图表呈现时；流程/架构需要图形化说明时；多维度数据适合仪表板展示时；信息量或复杂度超出纯文字/Markdown 表格能力时。Skill 输出的评分、趋势、多维度对比数据优先使用可视化呈现。
+
+**不使用**：纯文字或简单 Markdown 表格就能说清楚的内容。
+
+**设计质量**：每个可视化都是经过设计的作品——追求专业仪表板的质感。建立清晰的信息层级，选择符合主题的配色方案，留足呼吸空间。
+
+**呈现方式**：文字说明在前，可视化组件在后——先解释"是什么、为什么"，再展示图表。
+
+</best_practices>
