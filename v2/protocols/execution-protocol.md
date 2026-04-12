@@ -144,6 +144,7 @@
 | SKILL-09 | contacts.*.last_interaction, open_items.*, notes | contacts: overwrite; open_items/notes: write |
 | SKILL-10 | notes | write（不自动触发存档） |
 | SKILL-PREVISIT | 不写入客户 JSON（纯消费：只读取会话变量、客户 JSON 存档；可选展示 `files/deliverables/` 下已有客户档案 HTML） | — |
+| SKILL-TODAY | 不写入客户 JSON（纯消费：只读取会话变量、`files/clients/*.json` 客户存档并生成今日优先跟进建议） | — |
 | SKILL-SYNTHESIS | scores.overall_health_index, scores.overall_health_level, scores.overall_health_breakdown, scores.overall_health_coverage, scores.overall_health_assessed_at | write |
 | SKILL-TRAINING | files/training/{safe_name(客户名称或训练主题)}_log.json（独立训练日志，非客户存档） | write |
 | SKILL-END Step 5 | files/system/improvement_log.json（独立改进日志） | overwrite |
@@ -565,5 +566,6 @@ archive_writer 调用示例（SKILL-01 写入风险等级）
 | SKILL-TRAINING | 不执行本协议（训练模块有独立的评分和存档逻辑） |
 | SKILL-ROUNDTABLE | 不执行本协议（圆桌讨论为只读分析；默认不检索 KB，不写入客户存档） |
 | SKILL-PREVISIT | 不执行本协议（纯消费型访前准备；默认不写存档，不计入交付物） |
+| SKILL-TODAY | 不执行本协议（纯消费型今日建议；默认不写存档，不计入交付物） |
 | SKILL-02/06/10（标注不自动存档） | Step 2 跳过 JSON 写入，其余步骤正常执行 |
 </skill_end_protocol>
