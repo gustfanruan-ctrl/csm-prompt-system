@@ -244,6 +244,7 @@
   - `scores.health_击穿触发`
   - `scores.health_scored_at`
   - `scores.bi_stage`（若有更新）
+  - `scores.digital_maturity`（若本次评估中涉及数字化成熟度判断，则写入）
 
 **执行约束：**
 1. `archive_writer` 负责：读取/创建文件、history 滚动、`meta` 更新、基础校验。
@@ -258,23 +259,23 @@
 
 ## 工具调用建议
 
-| 执行环节 | 建议工具 | 调用目的 | 调用时机 |
-|---------|---------|---------|---------|
-| **外部经营·财务数据** | `company_get_async_report_list_sys` | 获取客户营收/利润/资产数据，量化经营健康度 | 外部经营评估时（**必须调用**） |
-| **外部经营·经营异常** | `management_risk_get_oper_abnorm_list_sys` | 查询经营异常名录 | 外部经营评估时（**必须调用**） |
-| **外部经营·行政处罚** | `management_risk_get_punishment_bspub_list_sys` | 查询行政处罚记录 | 外部经营评估时（建议调用） |
-| **外部经营·欠税** | `management_risk_get_tax_arrears_info_list_sys` | 查询欠税记录 | 外部经营评估时（建议调用） |
-| **外部经营·工商变更** | `company_get_business_change_sys` | 查询近期工商变更（法人、注册资本、经营范围变更） | 外部经营评估时（**必须调用**） |
-| **外部经营·招聘动态** | `enterprise_portrait_get_hire_list_sys` | 招聘动态是最实时的扩张/收缩信号 | 外部经营评估时（**必须调用**） |
-| **外部经营·舆情** | `company_get_company_news_sys` | 获取客户近期新闻舆情 | 外部经营评估时（**必须调用**） |
-| **外部经营·规模** | `business_get_company_detail_sys` | 获取参保人数、注册资本等 | 需要量化数据时 |
-| **外部经营·行业景气** | `bocha_web_search_sys` | 搜索客户行业近期景气度报告 | 不确定行业走势时（**必须调用**） |
-| **竞品活跃度** | `competitor-daily-report_sys` | 获取主要竞品在客户所在行业的结构化动态 | 竞品环境评分时（建议调用） |
-| **合同预选** | `contract_resolver` | 标准化合同列表、自动处理单/多合同分支，并返回 `合同签订日期` 等会话变量 | Step 0 前（建议优先调用） |
-| **CRM 数据核实** | `fanfine_crm_customer_sys` | 查询客户历史签单记录、续费情况 | 产品使用数据不完整或 `contract_resolver` 需要原始 CRM 数据时 |
-| **增长潜力** | `company_get_eligible_subsidy_list_sys` | 查询客户可申请的政策补贴项目 | 判断增购潜力时 |
-| **健康度可视化** | `show_widget` | 生成六维雷达图 + 历史趋势折线图 | 评分完成后（**必须调用**） |
-| **评分存档** | `archive_writer` | 按统一协议写入健康度评分、history 与 meta | 诊断完成后（**必须执行**） |
+| 执行环节 | 建议工具 | 调用目的 | 调用时机 | 等级 |
+|---------|---------|---------|---------|------|
+| **外部经营·财务数据** | `company_get_async_report_list_sys` | 获取客户营收/利润/资产数据，量化经营健康度 | 外部经营评估时（**必须调用**） | IF |
+| **外部经营·经营异常** | `management_risk_get_oper_abnorm_list_sys` | 查询经营异常名录 | 外部经营评估时（**必须调用**） | IF |
+| **外部经营·行政处罚** | `management_risk_get_punishment_bspub_list_sys` | 查询行政处罚记录 | 外部经营评估时（建议调用） | IF |
+| **外部经营·欠税** | `management_risk_get_tax_arrears_info_list_sys` | 查询欠税记录 | 外部经营评估时（建议调用） | IF |
+| **外部经营·工商变更** | `company_get_business_change_sys` | 查询近期工商变更（法人、注册资本、经营范围变更） | 外部经营评估时（**必须调用**） | IF |
+| **外部经营·招聘动态** | `enterprise_portrait_get_hire_list_sys` | 招聘动态是最实时的扩张/收缩信号 | 外部经营评估时（**必须调用**） | IF |
+| **外部经营·舆情** | `company_get_company_news_sys` | 获取客户近期新闻舆情 | 外部经营评估时（**必须调用**） | IF |
+| **外部经营·规模** | `business_get_company_detail_sys` | 获取参保人数、注册资本等 | 需要量化数据时 | IF |
+| **外部经营·行业景气** | `bocha_web_search_sys` | 搜索客户行业近期景气度报告 | 不确定行业走势时（**必须调用**） | IF |
+| **竞品活跃度** | `competitor-daily-report_sys` | 获取主要竞品在客户所在行业的结构化动态 | 竞品环境评分时（建议调用） | IF |
+| **合同预选** | `contract_resolver` | 标准化合同列表、自动处理单/多合同分支，并返回 `合同签订日期` 等会话变量 | Step 0 前 | SHOULD |
+| **CRM 数据核实** | `fanfine_crm_customer_sys` | 查询客户历史签单记录、续费情况 | 产品使用数据不完整或 `contract_resolver` 需要原始 CRM 数据时 | SHOULD |
+| **增长潜力** | `company_get_eligible_subsidy_list_sys` | 查询客户可申请的政策补贴项目 | 判断增购潜力时 | IF |
+| **健康度可视化** | `show_widget` | 生成六维雷达图 + 历史趋势折线图 | 评分完成后（**必须调用**） | SHOULD |
+| **评分存档** | `archive_writer` | 按统一协议写入健康度评分、history 与 meta | 诊断完成后（**必须执行**） | MUST |
 
 > **调用原则：** 健康度诊断的外部经营维度（第 3 节）依赖客观数据，标注「必须调用」的工具在每次诊断前必须调用。
 
