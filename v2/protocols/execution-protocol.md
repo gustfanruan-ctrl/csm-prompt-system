@@ -141,6 +141,7 @@
 | SKILL-08 | basic.*（全字段）, scores.customer_tier, scores.tier_assessed_at, scores.crm_health_signal, scores.digital_maturity, contacts, products.*, competitor.*, open_items.*, decision_chain | digital_maturity: write_if_null; crm_health_signal: signal_only; contacts/open_items: overwrite; 其余: write |
 | SKILL-09 | contacts.*.last_interaction, open_items.*, notes | contacts: overwrite; open_items/notes: write |
 | SKILL-10 | notes | write（不自动触发存档） |
+| SKILL-SYNTHESIS | scores.overall_health_index, scores.overall_health_level, scores.overall_health_breakdown, scores.overall_health_coverage, scores.overall_health_assessed_at | write |
 | SKILL-TRAINING | files/training/{客户名称}_log.json（独立训练日志，非客户存档） | write |
 | SKILL-END Step 5 | files/system/improvement_log.json（独立改进日志） | overwrite |
 | 用户直接告知 | basic.*, contacts, products.current_products | write |
@@ -540,7 +541,7 @@ archive_writer 调用示例（SKILL-01 写入风险等级）
 
 ## 适用范围
 
-本协议适用于所有 Skill（SKILL-01 至 SKILL-10）执行完毕后。以下场景有特殊处理：
+本协议适用于所有产出型 Skill（SKILL-01 至 SKILL-10、SKILL-SYNTHESIS）执行完毕后。以下场景有特殊处理：
 
 | 场景 | 特殊规则 |
 |------|---------|
@@ -548,5 +549,6 @@ archive_writer 调用示例（SKILL-01 写入风险等级）
 | 轻量问答（未触发完整 Skill） | 不执行本协议 |
 | `/帮助`、`/状态`、`/存档` 等非 Skill 指令 | 不执行本协议 |
 | SKILL-TRAINING | 不执行本协议（训练模块有独立的评分和存档逻辑） |
+| SKILL-ROUNDTABLE | 不执行本协议（圆桌讨论为只读分析，不写入客户存档） |
 | SKILL-02/06/10（标注不自动存档） | Step 2 跳过 JSON 写入，其余步骤正常执行 |
 </skill_end_protocol>
