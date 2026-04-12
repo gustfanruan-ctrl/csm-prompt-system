@@ -139,7 +139,7 @@
 | SKILL-04 | scores.upsell_maturity_score, scores.upsell_maturity_level, scores.upsell_dimensions.*, scores.upsell_assessed_at, notes | write |
 | SKILL-05 | scores.renewal_willingness, scores.renewal_start_date, scores.renewal_assessed_at, scores.competitor_threat_level, competitor.* | write |
 | SKILL-06 | notes | write（不自动触发存档） |
-| SKILL-07 | scores.health_total, scores.health_level, scores.health_dimensions.*, scores.health_击穿触发, scores.health_scored_at, scores.bi_stage | write |
+| SKILL-07 | scores.health_total, scores.health_level, scores.health_dimensions.*, scores.health_击穿触发, scores.health_scored_at, scores.bi_stage, scores.digital_maturity | health/bi_stage: write; digital_maturity: write |
 | SKILL-08 | basic.*（全字段）, scores.customer_tier, scores.tier_assessed_at, scores.crm_health_signal, scores.digital_maturity, contacts, products.*, competitor.*, open_items.*, decision_chain | digital_maturity: write_if_null; crm_health_signal: signal_only; contacts/open_items: overwrite; 其余: write |
 | SKILL-09 | contacts.*.last_interaction, open_items.*, notes | contacts: overwrite; open_items/notes: write |
 | SKILL-10 | notes | write（不自动触发存档） |
@@ -260,6 +260,7 @@ archive_writer 调用示例（SKILL-01 写入风险等级）
 | scores.customer_tier | `第一层·业务破圈` / `第二层·保持触达` / `第三层·被动响应` | 客户分层 |
 | scores.digital_maturity | `L1初始级` / `L2单元级` / `L3流程级` / `L4网络级` / `L5生态级` | 数字化成熟度 |
 | scores.bi_stage | `阶段01` / `阶段02` / `阶段03` / `阶段04` / `阶段05` | BI 客户运营阶段 |
+| scores.upsell_maturity_level | `🟢高度成熟` / `🟡基本成熟` / `🟠尚未成熟` / `🔴不建议增购` | 增购成熟度等级 |
 | scores.crm_health_signal.level | `🟢健康` / `🟡需关注` / `🔴预警` | CRM 信号等级 |
 | contacts[].attitude | `支持` / `中立` / `抵触` / `未知` | 干系人态度 |
 | contacts[].interaction_depth | `浅` / `中` / `深` / `未知` | 互动深度 |
