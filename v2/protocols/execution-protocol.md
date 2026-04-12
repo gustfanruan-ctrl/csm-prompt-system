@@ -1,6 +1,6 @@
 # Skill 执行协议
 
-> 本文件在每个 Skill 执行时通过 `read("protocols/execution-protocol.md")` 加载。
+> 本文件在每个 Skill 执行时通过 read("protocols/execution-protocol.md") 加载。
 > 包含三部分：知识库检索、JSON 存档、收尾协议。
 
 术语约定：
@@ -44,9 +44,10 @@
 
 行业→卡片路径速查表见 `shared/industry-card-index.md`
 
-**Step 2.5：读取客户 JSON 存档** — 若客户名称已确定，用 `read` 读取 `files/clients/{客户名称}.json`。文件存在时，按本文件「JSON → 会话变量对照表」填充会话状态变量。文件不存在时跳过。此步骤在加载会话状态变量（Step 3）之前执行，确保 JSON 存档中的历史数据优先于空变量。
 
-**Step 3：加载会话状态变量** — 检查系统提示词中已填充的变量（含 Step 2.5 从 JSON 存档填充的变量），跳过已有信息的收集环节。
+**Step 2.5：读取客户 JSON 存档** — 若客户名称已确定，用 `read` 读取 `files/clients/{客户名称}.json`。文件存在时，按「本文件 · 二、客户 JSON 存档协议 · JSON → 会话变量对照表」填充会话状态变量。文件不存在时跳过。此步骤在加载会话状态变量（Step 3）之前执行，确保 JSON 存档中的历史数据优先于空变量。
+
+**Step 3：加载会话状态变量** — 检查「模块三」中已填充的变量（含 Step 2.5 从 JSON 存档填充的变量），跳过已有信息的收集环节。
 
 **Step 4：按 Skill 文档中的流程执行** — 严格按照检索到的 Skill 文档中定义的步骤、信息收集模板、生成内容结构执行。
 
@@ -74,7 +75,7 @@
 **CREATE（创建）：**
 - 触发条件：Skill 执行时客户名称已确定，但 `files/clients/{客户名称}.json` 不存在
 - 执行：用 `write` 创建文件，填入已知字段，未知字段写 `null`，数组写 `[]`
-- 必填：`meta.archive_version` = "1.0"，`meta.created_at` = 当天日期，`meta.updated_by_skill` = 当前 Skill
+- 必填：`meta.archive_version` = "1.1"，`meta.created_at` = 当天日期，`meta.updated_by_skill` = 当前 Skill
 
 **READ（读取）：**
 - 触发条件：任何 Skill 执行时客户名称已确定
@@ -113,7 +114,7 @@
 | scores.crm_health_signal.level | CRM健康度等级 |
 | scores.health_dimensions.external_health | 外部经营评分 |
 
-### 主从写入规则
+### 主从写入规则（新增章节）
 
 每个评分/判定字段有且仅有一个权威写入源，其他 Skill 只读。
 
@@ -262,15 +263,10 @@ signal_only = 写入信号包供下游 Skill 消费，不产出等级判定
   "notes": []
 }
 ```
-
 </json_archive_protocol>
 
 <skill_end_protocol>
-# [SKILL-END] Skill 执行收尾协议（所有 Skill 共用）
-
-> 本协议在每个 Skill 的交付物输出完毕后、回复发送给用户之前，强制执行。执行过程对用户不可见（除 Step 4 的追问和 Step 5 的补丁块外）。
-
----
+## 三、Skill 执行收尾协议（SKILL-END）
 
 ## 执行顺序（严格按 Step 1 → 5 依次执行，不可跳过、不可乱序）
 
@@ -289,7 +285,7 @@ signal_only = 写入信号包供下游 Skill 消费，不产出等级判定
 ### Step 2：JSON 存档写入
 
 **2a. 判断是否需要写入：**
-- 检查本次 Skill 在本文件「写入权限表」中是否有可写字段
+- 检查本次 Skill 在本文件 · 二、客户 JSON 存档协议「写入权限表」中是否有可写字段
 - 检查写入权限表中该 Skill 是否标注「当前不自动触发存档」→ 若标注则跳过写入
 - 若有可写字段且未标注跳过 → 执行写入
 
@@ -316,13 +312,13 @@ signal_only = 写入信号包供下游 Skill 消费，不产出等级判定
 
 **2b. 执行写入（若 2a 判定需要写入）：**
 - 用 `read` 读取 `files/clients/{客户名称}.json`
-  - 文件不存在 → 按本文件的 `_template.json` 模板结构 CREATE，填入已知字段
+  - 文件不存在 → 按 `_template.json` 结构 CREATE，填入已知字段
   - 文件存在 → 读取现有内容
 - 按本 Skill 文档中「存档操作」章节定义的具体步骤执行（历史快照压入 → 写入新值 → 更新 meta → write 写回）
 - 若本 Skill 无「存档操作」章节但写入权限表有可写字段且未标注跳过 → 仅更新 `notes` 数组（追加一条本次 Skill 执行摘要）和 `meta`，然后写回
 
 **2c. 写入后校验（每次写入后必须执行）：**
-执行本文件「写入前校验」规则：
+执行本文件 · 二、客户 JSON 存档协议 · 写入前校验：
 1. `basic.customer_name` 不得为 null 或空
 2. `scores` 中数值字段在 min/max 范围内
 3. `date` 字段格式为 YYYY-MM-DD
@@ -430,5 +426,6 @@ signal_only = 写入信号包供下游 Skill 消费，不产出等级判定
 | 场景链中的非末尾 Skill | 执行 Step 1 + Step 2 + Step 3，跳过 Step 4 和 Step 5（由末尾 Skill 统一执行） |
 | 轻量问答（未触发完整 Skill） | 不执行本协议 |
 | `/帮助`、`/状态`、`/存档` 等非 Skill 指令 | 不执行本协议 |
+| SKILL-TRAINING | 不执行本协议（训练模块有独立的评分和存档逻辑） |
 | SKILL-02/06/10（标注不自动存档） | Step 2 跳过 JSON 写入，其余步骤正常执行 |
 </skill_end_protocol>
