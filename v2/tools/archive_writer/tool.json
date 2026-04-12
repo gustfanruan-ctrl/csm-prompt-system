@@ -1,8 +1,8 @@
 {
   "name": "archive_writer",
-  "description": "Safely resolve archive paths with the archive_writer safe-name rule, create/upgrade customer archive JSON files, validate structures/enums/numeric ranges, merge patches, rotate history, and write results with deterministic behavior.",
+  "description": "Safely resolve archive paths, create/upgrade customer archive JSON files (v1.2), validate structures/enums/numeric ranges, merge patches, rotate history, enforce metric governance (priority arbitration, TTL expiry, stale confirmation), and write results with deterministic behavior.",
   "display_name": "客户存档写入器",
-  "description_zh": "按统一 safe-name 规则定位客户 JSON 存档，创建/升级至 1.1 版本，执行结构化 merge、history 滚动、write_if_null / signal_only / overwrite、decision_chain 镜像同步、数值/枚举/结构校验，并返回变更摘要。",
+  "description_zh": "按统一 safe-name 规则定位客户 JSON 存档，创建/升级至 1.2 版本，执行结构化 merge、history 滚动、write_if_null / signal_only / overwrite、decision_chain 镜像同步、数值/枚举/结构校验，新增指标治理层（优先级裁决、TTL 过期判断、过期确认流程），并返回变更摘要。",
   "timeout": 90,
   "retry": 0,
   "max_result_size": 16000,
@@ -49,6 +49,11 @@
       "type": "string",
       "description": "Optional explicit target file path. When empty, the tool writes to files/clients/{safe_name(customer_name)}.json under the repository root using the same safe-name rule for reads and writes.",
       "default": ""
+    },
+    "confirm_stale_metrics": {
+      "type": "array",
+      "description": "Optional list of metric group names that the user has confirmed for stale overwrite. When provided, these groups bypass TTL expiry checks and are written directly.",
+      "default": []
     }
   }
 }

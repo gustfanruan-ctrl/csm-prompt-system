@@ -68,7 +68,7 @@
 | KMS 知识检索 | `kms_reader_sys` | 帆软内部知识库搜索 |
 | 可视化图表 | `show_widget` | 交互式雷达图/趋势图 |
 | 合同预选 | `contract_resolver` | 统一处理单/多合同选择与会话变量写入 |
-| 客户存档写入 | `archive_writer` | 统一处理客户 JSON 存档 safe-name 路径解析、merge、history、write_if_null / signal_only / overwrite、镜像字段同步、数值/枚举校验 |
+| 客户存档写入 | `archive_writer` | 统一处理客户 JSON 存档 safe-name 路径解析、merge、history、write_if_null / signal_only / overwrite、镜像字段同步、数值/枚举校验、**指标治理（优先级裁决 + TTL 过期确认）** |
 | PPT 生成 | `fanruan-style-ppt_sys` / `pptx_sys` | 帆软风格幻灯片 |
 | 竞品情报 | `competitor-daily-report_sys` | 结构化竞品动态报告 |
 | 图片分析 | `analyze_image` | OCR 提取截图文字 |

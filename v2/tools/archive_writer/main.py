@@ -18,6 +18,7 @@ ALLOWED_ENUMS: Dict[str, List[str]] = {
     "scores.customer_tier": ["第一层·业务破圈", "第二层·保持触达", "第三层·被动响应"],
     "scores.crm_health_signal.level": ["🟢健康", "🟡需关注", "🔴预警"],
     "scores.bi_stage": ["阶段01", "阶段02", "阶段03", "阶段04", "阶段05"],
+    "scores.overall_health_level": ["🟢综合健康", "🟡综合关注", "🔴综合预警"],
     "contacts[].attitude": ["支持", "中立", "抵触", "未知"],
     "contacts[].interaction_depth": ["浅", "中", "深", "未知"],
     "competitor.identified_competitors[].presence_type": ["已上线", "试点中", "POC中", "评估中", "传闻", "未知"],
@@ -39,14 +40,335 @@ NUMERIC_RANGES: Dict[str, Tuple[float, float]] = {
     "scores.upsell_dimensions.budget_window": (0, 2),
     "scores.upsell_dimensions.decision_chain": (0, 2),
     "scores.upsell_dimensions.relationship_quality": (0, 2),
+    "scores.overall_health_index": (0, 100),
 }
+
+
+# ─── Metric Governance Registry ─────────────────────────────
+METRIC_GROUPS: Dict[str, Dict[str, Any]] = {
+    "health_assessment": {
+        "fields": [
+            "scores.health_total", "scores.health_level",
+            "scores.health_dimensions.product_depth", "scores.health_dimensions.relationship",
+            "scores.health_dimensions.value_realization", "scores.health_dimensions.growth_potential",
+            "scores.health_dimensions.risk_signal", "scores.health_dimensions.external_health",
+            "scores.health_击穿触发", "scores.health_scored_at",
+        ],
+        "default_ttl_days": 30,
+        "source_priorities": {"SKILL-07": 90, "user_manual": 100},
+    },
+    "risk_assessment": {
+        "fields": [
+            "scores.risk_level", "scores.risk_hit_conditions",
+            "scores.risk_root_cause", "scores.risk_assessed_at",
+        ],
+        "default_ttl_days": 30,
+        "source_priorities": {"SKILL-01": 90, "user_manual": 100},
+    },
+    "upsell_assessment": {
+        "fields": [
+            "scores.upsell_maturity_score", "scores.upsell_maturity_level",
+            "scores.upsell_dimensions.usage_maturity", "scores.upsell_dimensions.need_clarity",
+            "scores.upsell_dimensions.budget_window", "scores.upsell_dimensions.decision_chain",
+            "scores.upsell_dimensions.relationship_quality", "scores.upsell_assessed_at",
+        ],
+        "default_ttl_days": 30,
+        "source_priorities": {"SKILL-04": 85, "user_manual": 100},
+    },
+    "renewal_assessment": {
+        "fields": [
+            "scores.renewal_willingness", "scores.renewal_start_date",
+            "scores.renewal_assessed_at",
+        ],
+        "default_ttl_days": 30,
+        "source_priorities": {"SKILL-05": 85, "user_manual": 100},
+    },
+    "competitor_threat": {
+        "fields": ["scores.competitor_threat_level"],
+        "default_ttl_days": 30,
+        "source_priorities": {"SKILL-01": 85, "SKILL-05": 80, "user_manual": 100},
+    },
+    "digital_maturity": {
+        "fields": ["scores.digital_maturity"],
+        "default_ttl_days": 30,
+        "source_priorities": {"SKILL-07": 80, "SKILL-03": 60, "SKILL-08": 40, "user_manual": 100},
+    },
+    "bi_stage": {
+        "fields": ["scores.bi_stage"],
+        "default_ttl_days": 30,
+        "source_priorities": {"SKILL-07": 80, "SKILL-03": 40, "user_manual": 100},
+    },
+    "customer_tier": {
+        "fields": ["scores.customer_tier", "scores.tier_assessed_at"],
+        "default_ttl_days": 30,
+        "source_priorities": {"SKILL-08": 80, "user_manual": 100},
+    },
+    "crm_health_signal": {
+        "fields": [
+            "scores.crm_health_signal.level", "scores.crm_health_signal.follow_up_frequency",
+            "scores.crm_health_signal.sentiment", "scores.crm_health_signal.external_risk",
+            "scores.crm_health_signal.assessed_at", "scores.crm_health_signal.source",
+            "scores.crm_health_signal.reason", "scores.crm_health_signal.evidence",
+        ],
+        "default_ttl_days": 30,
+        "source_priorities": {"SKILL-08": 75, "user_manual": 100},
+    },
+    "overall_health": {
+        "fields": [
+            "scores.overall_health_index", "scores.overall_health_level",
+            "scores.overall_health_breakdown", "scores.overall_health_coverage",
+            "scores.overall_health_assessed_at",
+        ],
+        "default_ttl_days": 30,
+        "source_priorities": {"SKILL-SYNTHESIS": 95, "user_manual": 100},
+    },
+}
+
+
+def _identify_metric_groups(patch: Dict[str, Any], prefix: str = "") -> set:
+    """Return set of metric group names touched by this patch."""
+    touched: set = set()
+    for key, val in (patch or {}).items():
+        path = f"{prefix}.{key}" if prefix else key
+        for group_name, group_def in METRIC_GROUPS.items():
+            for field_pattern in group_def["fields"]:
+                if field_pattern.endswith(".*"):
+                    base = field_pattern[:-2]
+                    if path == base or path.startswith(base + "."):
+                        touched.add(group_name)
+                elif path == field_pattern or field_pattern.startswith(path + "."):
+                    touched.add(group_name)
+                elif path.startswith(field_pattern + "."):
+                    touched.add(group_name)
+        if isinstance(val, dict):
+            touched |= _identify_metric_groups(val, path)
+    return touched
+
+
+def _get_metric_priority(group_name: str, skill_name: str, archive: Dict[str, Any]) -> int:
+    """Get priority for a skill writing to a metric group, considering overrides."""
+    group_def = METRIC_GROUPS.get(group_name, {})
+    priorities = dict(group_def.get("source_priorities", {}))
+    overrides = _get_in(archive, f"meta.metric_policy_overrides.{group_name}.source_priorities")
+    if isinstance(overrides, dict):
+        priorities.update(overrides)
+    if skill_name.startswith("USER_") or skill_name == "user_manual":
+        return 100
+    return priorities.get(skill_name, 0)
+
+
+def _get_metric_ttl(group_name: str, archive: Dict[str, Any]) -> int:
+    """Get TTL days for a metric group, considering overrides."""
+    group_def = METRIC_GROUPS.get(group_name, {})
+    default_ttl = group_def.get("default_ttl_days", 30)
+    override = _get_in(archive, f"meta.metric_policy_overrides.{group_name}.ttl_days")
+    if isinstance(override, (int, float)) and override > 0:
+        return int(override)
+    return default_ttl
+
+
+def _is_metric_expired(group_name: str, archive: Dict[str, Any], today: str) -> bool:
+    """Check if a metric group has expired."""
+    runtime = _get_in(archive, f"meta.metric_runtime.{group_name}")
+    if not isinstance(runtime, dict):
+        return False  # no record → not expired (treat as first write)
+    expires_at = runtime.get("expires_at", "")
+    if not expires_at:
+        return True
+    return today > expires_at
+
+
+def _metric_has_existing_value(group_name: str, archive: Dict[str, Any]) -> bool:
+    """Check if any field in the metric group has a non-empty value."""
+    group_def = METRIC_GROUPS.get(group_name, {})
+    for field_pattern in group_def.get("fields", []):
+        if field_pattern.endswith(".*"):
+            base = field_pattern[:-2]
+            container = _get_in(archive, base)
+            if isinstance(container, dict):
+                for v in container.values():
+                    if not _is_empty(v):
+                        return True
+        else:
+            val = _get_in(archive, field_pattern)
+            if not _is_empty(val):
+                return True
+    return False
+
+
+def _extract_group_values(group_name: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    """Extract field values belonging to a metric group from an archive/patch."""
+    group_def = METRIC_GROUPS.get(group_name, {})
+    result = {}
+    for field_pattern in group_def.get("fields", []):
+        if field_pattern.endswith(".*"):
+            base = field_pattern[:-2]
+            val = _get_in(data, base)
+            if val is not None:
+                result[base] = copy.deepcopy(val)
+        else:
+            val = _get_in(data, field_pattern)
+            if val is not None:
+                result[field_pattern] = copy.deepcopy(val)
+    return result
+
+
+def _remove_group_from_patch(patch: Dict[str, Any], group_name: str) -> Dict[str, Any]:
+    """Return a deep copy of patch with all fields of the specified group removed."""
+    group_def = METRIC_GROUPS.get(group_name, {})
+    field_prefixes = set()
+    for f in group_def.get("fields", []):
+        if f.endswith(".*"):
+            field_prefixes.add(f[:-2])
+        else:
+            field_prefixes.add(f)
+
+    def _clean(obj, prefix):
+        if not isinstance(obj, dict):
+            return obj
+        result = {}
+        for k, v in obj.items():
+            path = f"{prefix}.{k}" if prefix else k
+            is_exact = path in field_prefixes or any(path.startswith(fp + ".") for fp in field_prefixes)
+            is_parent = isinstance(v, dict) and any(fp.startswith(path + ".") for fp in field_prefixes)
+            if is_exact:
+                continue  # field belongs to group → remove
+            if is_parent:
+                cleaned = _clean(v, path)
+                if cleaned:
+                    result[k] = cleaned
+                continue
+            if isinstance(v, dict):
+                result[k] = copy.deepcopy(v)
+            else:
+                result[k] = v
+        return result
+
+    return _clean(copy.deepcopy(patch), "")
+
+
+def _update_metric_runtime(archive: Dict[str, Any], group_name: str, skill_name: str,
+                           priority: int, today: str, ttl_days: int, manual: bool,
+                           changed: List[str]) -> None:
+    """Update metric_runtime entry for a group after successful write."""
+    from datetime import datetime as _dt, timedelta as _td
+    try:
+        expires = (_dt.strptime(today, "%Y-%m-%d") + _td(days=ttl_days)).strftime("%Y-%m-%d")
+    except Exception:
+        expires = today
+    runtime_path = f"meta.metric_runtime.{group_name}"
+    entry = {
+        "source": skill_name,
+        "source_type": "user_manual" if manual else "skill",
+        "priority": priority,
+        "last_written_at": today,
+        "expires_at": expires,
+        "manual_override": manual,
+    }
+    _set_in(archive, runtime_path, entry)
+    if runtime_path not in changed:
+        changed.append(runtime_path)
+
+
+def _governance_adjudicate(archive: Dict[str, Any], patch: Dict[str, Any],
+                           skill_name: str, today: str,
+                           confirm_stale_metrics: Optional[List[str]] = None
+                           ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """
+    Adjudicate metric governance for all groups in the patch.
+    Returns: (filtered_patch, governance_skipped, governance_pending_confirmation)
+    """
+    touched_groups = _identify_metric_groups(patch)
+    skipped: List[Dict[str, Any]] = []
+    pending: List[Dict[str, Any]] = []
+    is_user = skill_name.startswith("USER_") or skill_name == "user_manual"
+    confirmed = set(confirm_stale_metrics or [])
+    filtered_patch = copy.deepcopy(patch)
+
+    for group_name in touched_groups:
+        group_def = METRIC_GROUPS.get(group_name)
+        if not group_def:
+            continue
+
+        # Exclusive-source check: overall_health only writable by SKILL-SYNTHESIS
+        if group_name == "overall_health" and skill_name != "SKILL-SYNTHESIS" and not is_user:
+            filtered_patch = _remove_group_from_patch(filtered_patch, group_name)
+            skipped.append({
+                "group": group_name,
+                "reason": f"仅 SKILL-SYNTHESIS 可写入 {group_name}",
+                "current_source": None,
+                "current_priority": None,
+                "incoming_priority": 0,
+            })
+            continue
+
+        incoming_priority = _get_metric_priority(group_name, skill_name, archive)
+        has_existing = _metric_has_existing_value(group_name, archive)
+        runtime = _get_in(archive, f"meta.metric_runtime.{group_name}")
+        current_priority = runtime.get("priority", 0) if isinstance(runtime, dict) else 0
+        current_source = runtime.get("source", "") if isinstance(runtime, dict) else ""
+
+        # User always wins
+        if is_user:
+            continue
+
+        # Confirmed stale → skip governance
+        if group_name in confirmed:
+            continue
+
+        # No existing value → allow
+        if not has_existing:
+            continue
+
+        expired = _is_metric_expired(group_name, archive, today)
+
+        if not expired:
+            # Rule 2: not expired, low priority → skip
+            if incoming_priority <= current_priority and current_priority > 0:
+                filtered_patch = _remove_group_from_patch(filtered_patch, group_name)
+                skipped.append({
+                    "group": group_name,
+                    "reason": f"未过期，当前优先级({current_source}:{current_priority}) ≥ 新优先级({skill_name}:{incoming_priority})",
+                    "current_source": current_source,
+                    "current_priority": current_priority,
+                    "incoming_priority": incoming_priority,
+                })
+                continue
+        else:
+            # Rule 3: expired, different value → confirmation needed
+            old_vals = _extract_group_values(group_name, archive)
+            new_vals = _extract_group_values(group_name, patch)
+            if old_vals != new_vals:
+                filtered_patch = _remove_group_from_patch(filtered_patch, group_name)
+                ttl_days = _get_metric_ttl(group_name, archive)
+                last_written = runtime.get("last_written_at", "未知") if isinstance(runtime, dict) else "未知"
+                stale_days = 0
+                try:
+                    from datetime import datetime as _dt
+                    stale_days = (_dt.strptime(today, "%Y-%m-%d") - _dt.strptime(last_written, "%Y-%m-%d")).days
+                except Exception:
+                    pass
+                pending.append({
+                    "group": group_name,
+                    "reason": f"指标已过期({stale_days}天未更新)，新旧值不同",
+                    "current_value_summary": str(old_vals)[:200],
+                    "new_value_summary": str(new_vals)[:200],
+                    "stale_days": stale_days,
+                })
+                continue
+            # Rule 4: expired, same value → just refresh time (patch stays, runtime updated later)
+
+    return filtered_patch, skipped, pending
+
 
 DEFAULT_TEMPLATE = {
     "meta": {
-        "archive_version": "1.1",
+        "archive_version": "1.2",
         "created_at": "",
         "updated_at": "",
         "updated_by_skill": "",
+        "metric_runtime": {},
+        "metric_policy_overrides": {},
     },
     "basic": {
         "customer_name": "",
@@ -109,6 +431,11 @@ DEFAULT_TEMPLATE = {
         "tier_assessed_at": None,
         "digital_maturity": None,
         "bi_stage": None,
+        "overall_health_index": None,
+        "overall_health_level": None,
+        "overall_health_breakdown": {},
+        "overall_health_coverage": None,
+        "overall_health_assessed_at": None,
     },
     "contacts": [],
     "decision_chain": {
@@ -134,6 +461,7 @@ DEFAULT_TEMPLATE = {
         "tier_changes": [],
         "upsell_assessments": [],
         "renewal_assessments": [],
+        "overall_health_scores": [],
     },
     "open_items": {
         "unresolved": [],
@@ -452,6 +780,7 @@ def _validate_enums(archive: Dict[str, Any], errors: List[str]) -> None:
         "scores.customer_tier",
         "scores.crm_health_signal.level",
         "scores.bi_stage",
+        "scores.overall_health_level",
     ]
     for path in direct_paths:
         _validate_enum(path, _get_in(archive, path), errors)
@@ -524,6 +853,7 @@ def _validate_numeric_ranges(archive: Dict[str, Any], errors: List[str]) -> None
         "scores.upsell_dimensions.budget_window",
         "scores.upsell_dimensions.decision_chain",
         "scores.upsell_dimensions.relationship_quality",
+        "scores.overall_health_index",
     ]:
         _validate_number_range(path, _get_in(archive, path), errors)
 
@@ -552,6 +882,7 @@ async def execute(
     create_if_missing: bool = True,
     preview_only: bool = False,
     file_path: str = "",
+    confirm_stale_metrics: Optional[List[str]] = None,
 ):
     customer_name = (customer_name or "").strip()
     skill_name = (skill_name or "").strip()
@@ -604,10 +935,30 @@ async def execute(
             changed.append("meta.created_at")
 
     _sync_decision_chain_mirror(archive, changed)
+
+    # ── Metric Governance Adjudication ──
+    today = _today()
+    filtered_patch, governance_skipped, governance_pending = _governance_adjudicate(
+        archive, patch or {}, skill_name, today, confirm_stale_metrics
+    )
+
+    # If there are pending confirmations and no confirmed metrics, return early
+    if governance_pending and not (confirm_stale_metrics):
+        return {
+            "status": "confirmation_required",
+            "message": "部分指标组需要用户确认后才能写入。",
+            "file_path": str(target_path),
+            "created": created,
+            "governance_skipped": governance_skipped,
+            "governance_pending_confirmation": governance_pending,
+            "changed_fields": changed,
+            "skipped_fields": skipped,
+        }
+
     _apply_history_pushes(archive, history_pushes or [], changed)
     _merge_patch(
         archive,
-        patch or {},
+        filtered_patch,
         "",
         write_rules or {},
         array_merge_rules or [],
@@ -623,6 +974,15 @@ async def execute(
     if "meta.updated_by_skill" not in changed:
         changed.append("meta.updated_by_skill")
 
+    # ── Update metric_runtime for written groups ──
+    written_groups = _identify_metric_groups(filtered_patch)
+    for gname in written_groups:
+        if gname in METRIC_GROUPS:
+            is_user = skill_name.startswith("USER_") or skill_name == "user_manual"
+            gp = _get_metric_priority(gname, skill_name, archive)
+            gt = _get_metric_ttl(gname, archive)
+            _update_metric_runtime(archive, gname, skill_name, gp, today, gt, is_user, changed)
+
     errors = _validate_archive(archive)
     if errors:
         return {
@@ -633,6 +993,8 @@ async def execute(
             "created": created,
             "changed_fields": changed,
             "skipped_fields": skipped,
+            "governance_skipped": governance_skipped,
+            "governance_pending_confirmation": governance_pending,
         }
 
     if not preview_only:
@@ -650,4 +1012,6 @@ async def execute(
         "skipped_fields": skipped,
         "skipped_count": len(skipped),
         "archive_version": _get_in(archive, "meta.archive_version"),
+        "governance_skipped": governance_skipped,
+        "governance_pending_confirmation": governance_pending,
     }

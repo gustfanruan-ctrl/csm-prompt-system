@@ -138,6 +138,8 @@
 
 ## 存档操作
 
+> **指标治理提示：** `archive_writer` 内置指标治理引擎（详见 protocols/metric-governance.md）。若本次写入的指标组被高优先级结果拦截（`governance_skipped`）或需过期确认（`confirmation_required`），按治理协议处理：拦截时注明原因，过期确认时询问用户是否写入。
+
 续费策略生成后，统一调用 `archive_writer` 写入客户 JSON 存档。
 
 **建议调用载荷：**

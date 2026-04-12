@@ -172,7 +172,23 @@ Skill 结束后，如命中写入权限表，应统一构造以下载荷并调�
 | validation_failed | 工具校验失败，未写入 | 交付分析结果，并输出失败原因 |
 | error | 入参或执行异常 | 交付分析结果，并输出失败原因 |
 
-#### archive_writer 调用示例（SKILL-01 写入风险等级）
+#### 
+### 指标治理层（Metric Governance Layer）
+
+从 `archive_version = "1.2"` 起，`archive_writer` 内置指标治理引擎。完整定义见 `protocols/metric-governance.md`。
+
+**核心行为：**
+1. **优先级裁决**：同一指标组在 TTL 内，低优先级 Skill 写入被拦截。详见 metric-governance.md 规则 2。
+2. **TTL 过期确认**：指标超过 30 天未更新时，新值若与旧值不同，需用户确认后才能写入。详见规则 3。
+3. **用户手工最高**：用户直接调整的指标永远可写，优先级 100。
+4. **综合健康指数隔离**：`scores.overall_health_*` 仅 SKILL-SYNTHESIS 可写入，其他 Skill 不得消费。
+
+**Skill 层适配：**
+- Skill 无需修改评分逻辑，继续按原有方式构造 `patch`。
+- 当 `archive_writer` 返回 `confirmation_required`：展示待确认列表，等用户确认后以 `confirm_stale_metrics` 参数再次调用。
+- 当返回结果中 `governance_skipped` 非空：在回复中注明被拦截的指标组及原因。
+
+archive_writer 调用示例（SKILL-01 写入风险等级）
 
 ```json
 {

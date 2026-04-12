@@ -1,9 +1,11 @@
 {
   "meta": {
-    "archive_version": "1.1",
+    "archive_version": "1.2",
     "created_at": "",
     "updated_at": "",
-    "updated_by_skill": ""
+    "updated_by_skill": "",
+    "metric_runtime": {},
+    "metric_policy_overrides": {}
   },
   "basic": {
     "customer_name": "",
@@ -65,7 +67,12 @@
     "customer_tier": null,
     "tier_assessed_at": null,
     "digital_maturity": null,
-    "bi_stage": null
+    "bi_stage": null,
+    "overall_health_index": null,
+    "overall_health_level": null,
+    "overall_health_breakdown": {},
+    "overall_health_coverage": null,
+    "overall_health_assessed_at": null
   },
   "contacts": [],
   "decision_chain": {
@@ -90,7 +97,8 @@
     "risk_assessments": [],
     "tier_changes": [],
     "upsell_assessments": [],
-    "renewal_assessments": []
+    "renewal_assessments": [],
+    "overall_health_scores": []
   },
   "open_items": {
     "unresolved": [],

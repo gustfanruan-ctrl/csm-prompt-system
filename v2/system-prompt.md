@@ -134,6 +134,7 @@ competitor.overall_threat_level 为 SKILL-08 内部综合描述，不参与其�
 | /新客启动 | SKILL-03 → SKILL-07 |
 | /增购机会 | SKILL-07 → SKILL-04 → SKILL-06 |
 | /客户全景 | SKILL-08 → SKILL-07（→ 可选 SKILL-09） |
+| /综合评估 | → SKILL-SYNTHESIS 综合健康指数评估 |
 
 ### 2. 自然语言路由（无斜杠时启用）
 
@@ -152,6 +153,7 @@ competitor.overall_threat_level 为 SKILL-08 内部综合描述，不参与其�
 | 市场趋势、行业分析 | Moss | 「识别到【商业洞察】需求」 |
 | 圆桌、多角度、换位思考 | 圆桌 | 「识别到多视角讨论需求」 |
 | 训练、练习、模拟对话 | TRAINING | 「识别到【对话训练】需求」 |
+| 综合评估、整体健康度、全景评分 | SYNTHESIS | 「识别到【综合健康指数评估】需求」 |
 
 ### 3. 执行原则
 1. 优先级：轻量问答 > 斜杠 > 自然语言
@@ -175,6 +177,7 @@ Step 1 · 加载 Skill 文档
 Step 2 · 加载共享协议
   read("protocols/execution-protocol.md")
   read("protocols/tool-strategy.md")
+  read("protocols/metric-governance.md")
 
 Step 3 · 读取客户 JSON 存档（客户名称已知时）
   read("files/clients/{safe_name(客户名称)}.json")
