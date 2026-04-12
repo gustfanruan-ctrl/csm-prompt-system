@@ -245,7 +245,7 @@
 ---
 
 #### 模块六：客户分层定级
-- 三层：第一层（业务破圈）| 第二层（保持触达）| 第三层（被动响应）
+- 三层：第一层·业务破圈 | 第二层·保持触达 | 第三层·被动响应
 - 首次生成：AI 分析 + 交互追问 + 等待顾问确认
 - 顾问补充信息持久化到 HTML META 区 consultant_inputs
 - 增量更新：读取 META 区 customer_tier，不主动重评，顾问可指令调整
@@ -419,36 +419,36 @@
 ## 工具调用完整索引
 以下为本 Skill 涉及的全部工具，含 2 个工具化执行层工具：
 
-| 工具名 | 清单分类 | 本 Skill 中的用途 | 调用类型 |
+| 工具名 | 清单分类 | 本 Skill 中的用途 | 等级 |
 |--------|---------|------------------|---------|
-| `business_get_company_detail_sys` | 企业查询 | 工商详情，支撑模块三/四/八 | 必选 |
-| `company_get_company_news_sys` | 舆情 | 企业新闻舆情，支撑模块三/四 | 必选 |
-| `company_get_stockholder_sys` | 企业查询 | 股东结构，支撑模块三/四/八 | 必选 |
-| `fanfine_crm_customer_sys` | 帆软CRM | CRM 客户档案与合同记录 | 必选 |
-| `enterprise_portrait_get_hire_list_sys` | 招聘 | 招聘数据，支撑模块三/四/五/八 | 必选 |
-| `company_get_business_change_sys` | 企业风险 | 工商变更记录，支撑模块三 | 必选 |
-| `company_get_async_report_list_sys` | 企业财务 | 财务数据，支撑模块三/八 8a | 必选 |
-| `kms_reader_sys` | 知识管理 | KB-00/KB-01 知识检索，支撑模块四/五/七/八 | 必选 |
-| `company_get_certificates_list_sys` | 企业资质 | 资质证书，支撑模块八 8b | 条件 |
-| `bidding_get_bidding_list_sys` | 招投标 | 招投标记录，支撑模块五/八 | 条件 |
-| `management_risk_get_oper_abnorm_list_sys` | 企业风险 | 经营异常，支撑模块三 | 条件（每次必触发） |
-| `management_risk_get_punishment_bspub_list_sys` | 企业风险 | 行政处罚，支撑模块三 | 条件 |
-| `management_risk_get_tax_arrears_info_list_sys` | 企业风险 | 欠税记录，支撑模块三 | 条件 |
-| `management_risk_get_illegal_info_list_sys` | 企业风险 | 严重违法失信，支撑模块三 | 条件 |
-| `business_new_relation_chain_sys` | 企业查询 | 关系链图谱，支撑模块四 | 条件 |
-| `company_get_copyright_software_list_sys` | 知识产权 | 软件著作权，支撑模块八 8b | 条件 |
-| `company_get_company_branches_sys` | 企业查询 | 分支机构，支撑模块八 8a | 条件 |
-| `company_get_mobile_sys` | 企业查询 | 企业联系方式，支撑模块四 4d | 条件 |
+| `business_get_company_detail_sys` | 企业查询 | 工商详情，支撑模块三/四/八 | MUST |
+| `company_get_company_news_sys` | 舆情 | 企业新闻舆情，支撑模块三/四 | MUST |
+| `company_get_stockholder_sys` | 企业查询 | 股东结构，支撑模块三/四/八 | MUST |
+| `fanfine_crm_customer_sys` | 帆软CRM | CRM 客户档案与合同记录 | MUST |
+| `enterprise_portrait_get_hire_list_sys` | 招聘 | 招聘数据，支撑模块三/四/五/八 | MUST |
+| `company_get_business_change_sys` | 企业风险 | 工商变更记录，支撑模块三 | MUST |
+| `company_get_async_report_list_sys` | 企业财务 | 财务数据，支撑模块三/八 8a | MUST |
+| `kms_reader_sys` | 知识管理 | KB-00/KB-01 知识检索，支撑模块四/五/七/八 | MUST |
+| `company_get_certificates_list_sys` | 企业资质 | 资质证书，支撑模块八 8b | IF |
+| `bidding_get_bidding_list_sys` | 招投标 | 招投标记录，支撑模块五/八 | IF |
+| `management_risk_get_oper_abnorm_list_sys` | 企业风险 | 经营异常，支撑模块三 | SHOULD |
+| `management_risk_get_punishment_bspub_list_sys` | 企业风险 | 行政处罚，支撑模块三 | IF |
+| `management_risk_get_tax_arrears_info_list_sys` | 企业风险 | 欠税记录，支撑模块三 | IF |
+| `management_risk_get_illegal_info_list_sys` | 企业风险 | 严重违法失信，支撑模块三 | IF |
+| `business_new_relation_chain_sys` | 企业查询 | 关系链图谱，支撑模块四 | IF |
+| `company_get_copyright_software_list_sys` | 知识产权 | 软件著作权，支撑模块八 8b | IF |
+| `company_get_company_branches_sys` | 企业查询 | 分支机构，支撑模块八 8a | IF |
+| `company_get_mobile_sys` | 企业查询 | 企业联系方式，支撑模块四 4d | IF |
 | `competitor-daily-report_sys` | 竞对分析 | 结构化竞品动态报告，支撑模块五/八 8c | 条件（优先于 web 搜索） |
-| `competitor-deep-analysis_sys` | 竞对分析 | 单一竞品深度分析，支撑模块八 8c | 条件 |
-| `bocha_web_search_sys` | 网络搜索 | 竞品补充搜索（回退方案），支撑模块八 8c | 条件 |
-| `web_search` | 网络搜索 | 补充搜索高管信息/数字化报道 | 条件 |
-| `industrial_chain_get_industry_nodes_sys` | 产业链 | 行业节点编码（必须先调用） | 条件 |
+| `competitor-deep-analysis_sys` | 竞对分析 | 单一竞品深度分析，支撑模块八 8c | IF |
+| `bocha_web_search_sys` | 网络搜索 | 竞品补充搜索（回退方案），支撑模块八 8c | IF |
+| `web_search` | 网络搜索 | 补充搜索高管信息/数字化报道 | IF |
+| `industrial_chain_get_industry_nodes_sys` | 产业链 | 行业节点编码（必须先调用） | IF |
 | `company_get_company_list_sys` | 企业查询 | 同行企业搜索，支撑模块八 8a | 条件（依赖节点编码） |
 | `read` | 文件操作 | 按 archive_writer 相同 safe-name 规则读取客户 JSON 存档 `files/clients/{safe_name(客户名称)}.json` | 条件（仅在需要人工核验旧档时） |
-| `archive_writer` | 自定义工具 | 基于结构化 patch 稳定写入客户 JSON 存档，处理 history、write_if_null / signal_only / overwrite、镜像字段同步与校验 | 必选 |
-| `customer_profile_html_renderer` | 自定义工具 | 基于结构化载荷稳定渲染 HTML 客户档案并保存文件 | 必选 |
-| `read_document` | 文件操作 | 读取用户上传的 Excel/CSV 数据 | 必选 |
+| `archive_writer` | 自定义工具 | 基于结构化 patch 稳定写入客户 JSON 存档，处理 history、write_if_null / signal_only / overwrite、镜像字段同步与校验 | MUST |
+| `customer_profile_html_renderer` | 自定义工具 | 基于结构化载荷稳定渲染 HTML 客户档案并保存文件 | MUST |
+| `read_document` | 文件操作 | 读取用户上传的 Excel/CSV 数据 | MUST |
 | `read` | 文件操作 | 读取用户上传的上一版 HTML 文件（增量模式） | 条件（模式二） |
 
 ---
