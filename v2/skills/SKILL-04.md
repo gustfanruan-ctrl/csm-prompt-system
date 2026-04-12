@@ -136,36 +136,26 @@
 
 ## 存档操作
 
-增购成熟度评估完成后，执行以下存档操作：
+增购成熟度评估完成后，统一调用 `archive_writer` 写入客户 JSON 存档。
 
-**Step A：读取现有存档**
-用 `read` 读取 `files/clients/{客户名称}.json`。文件不存在则先按 `_template.json` 结构 CREATE。
+**建议调用载荷：**
+- `customer_name` = 客户名称
+- `skill_name` = "SKILL-04"
+- `history_pushes`：当旧 `scores.upsell_maturity_score` 与 `scores.upsell_assessed_at` 非空时，将 `{date, score, level}` 压入 `history.upsell_assessments`，最大保留 12 条
+- `patch`：
+  - `scores.upsell_maturity_score`
+  - `scores.upsell_maturity_level`
+  - `scores.upsell_dimensions.usage_maturity`
+  - `scores.upsell_dimensions.need_clarity`
+  - `scores.upsell_dimensions.budget_window`
+  - `scores.upsell_dimensions.decision_chain`
+  - `scores.upsell_dimensions.relationship_quality`
+  - `scores.upsell_assessed_at`
 
-**Step B：历史快照压入**
-若 JSON 中 `scores.upsell_maturity_score` 非 null 且 `scores.upsell_assessed_at` 非 null，将旧评估构造为历史快照对象：
-```json
-{
-  "date": "{scores.upsell_assessed_at 的值}",
-  "score": {scores.upsell_maturity_score 的值},
-  "level": "{scores.upsell_maturity_level 的值}"
-}
-```
-插入 `history.upsell_assessments` 数组头部（index 0）。若数组长度 > 12，删除末尾记录。
-
-**Step C：写入新评估**
-- `scores.upsell_maturity_score` ← 本次总分（0-10）
-- `scores.upsell_maturity_level` ← 本次成熟度等级（🟢高度成熟 / 🟡基本成熟 / 🟠尚未成熟 / 🔴不建议增购）
-- `scores.upsell_dimensions.usage_maturity` ← 本次"使用数据成熟度"维度得分（0/1/2）
-- `scores.upsell_dimensions.need_clarity` ← 本次"需求明确度"维度得分（0/1/2）
-- `scores.upsell_dimensions.budget_window` ← 本次"预算窗口匹配度"维度得分（0/1/2）
-- `scores.upsell_dimensions.decision_chain` ← 本次"决策链清晰度"维度得分（0/1/2）
-- `scores.upsell_dimensions.relationship_quality` ← 本次"关系质量"维度得分（0/1/2）
-- `scores.upsell_assessed_at` ← 当天日期
-
-**Step D：更新 meta 并写回**
-- `meta.updated_at` ← 当天日期
-- `meta.updated_by_skill` ← "SKILL-04"
-用 `write` 将完整 JSON 写回 `files/clients/{客户名称}.json`。
+**执行约束：**
+1. `archive_writer` 负责 history 滚动、文件创建/读取、`meta` 更新与校验。
+2. 若工具返回失败，正文仍要保留增购建议，但必须标注存档未成功。
+3. Skill 不再逐条描述底层 read/write 过程，统一以结构化 patch 调用工具。
 
 ## 注意事项
 - 结合 L05（POC 效果差异不大）：若需 POC，重点转向差异化维度

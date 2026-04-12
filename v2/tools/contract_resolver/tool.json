@@ -1,0 +1,40 @@
+{
+  "name": "contract_resolver",
+  "description": "Resolve customer contract selection into a deterministic single, multiple, or none result. It can normalize raw CRM contract records, optionally query CRM, and return stable session updates plus a ready-to-send selection prompt.",
+  "display_name": "合同预选解析器",
+  "description_zh": "将合同预选流程固化为稳定工具：标准化 CRM 合同记录，输出单合同自动选定、多合同候选列表或无合同提示，并返回可直接写入会话变量的字段。",
+  "timeout": 45,
+  "retry": 0,
+  "max_result_size": 12000,
+  "params": {
+    "customer_name": {
+      "type": "string",
+      "description": "Customer name used for CRM lookup and output messages."
+    },
+    "purpose": {
+      "type": "string",
+      "description": "Business purpose shown in selection prompts, such as 风险评估, Onboarding, 健康度诊断.",
+      "default": "当前分析"
+    },
+    "contracts": {
+      "type": "array",
+      "description": "Optional raw CRM contract list. When provided, the tool only normalizes and resolves the selection logic without querying CRM.",
+      "default": []
+    },
+    "crm_query_payload": {
+      "type": "object",
+      "description": "Optional payload forwarded to CRM query when contracts is empty. If omitted, the tool will try a minimal query by customer name.",
+      "default": {}
+    },
+    "include_sign_date": {
+      "type": "boolean",
+      "description": "Whether to expose contract sign date in the returned selection table and session updates.",
+      "default": false
+    },
+    "no_contract_prompt": {
+      "type": "string",
+      "description": "Optional override for the no-contract fallback prompt.",
+      "default": ""
+    }
+  }
+}

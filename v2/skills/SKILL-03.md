@@ -22,20 +22,23 @@
 
 ## 合同前置选择（信息收集完成后、生成内容前执行）
 
-调用 `fanfine_crm_customer_sys` 查询该客户名下所有有效合同列表，按以下规则处理：
+调用 `contract_resolver` 统一处理合同预选，至少传入：
+- `customer_name` = 客户名称
+- `purpose` = "Onboarding"
+- `include_sign_date` = false
+- `no_contract_prompt` = "未查询到合同记录，请手动补充：购买产品 & 合同金额 & 到期时间"
 
-- 返回 **1 份合同** → 自动选定，将以下字段写入会话变量后直接继续：
-  - `合同金额` ← 合同金额
-  - `合同到期时间` ← 合同到期日期
-  - `当前产品组合` ← 合同产品线
-  - 跳过信息收集模板第 2 项（购买产品）的追问
-- 返回 **≥ 2 份合同** → 输出以下确认消息，等待用户回复序号后再继续：
-
-「检测到该客户名下存在多份合同，请选择本次 Onboarding 对应的合同：
-| 序号 | 产品线 | 合同金额 | 到期日期 |
-请输入序号确认。」
-
-- **CRM 无合同记录** → 提示「未查询到合同记录，请手动补充：购买产品 & 合同金额 & 到期时间」，等待用户填写后继续。
+执行规则：
+1. 工具内部优先复用 CRM 合同记录；若前文已拿到 `fanfine_crm_customer_sys` 的原始合同列表，可直接作为 `contracts` 传入。
+2. 若返回 `status = single`：
+   - 将 `session_updates` 写入会话变量（至少包含 `合同金额`、`合同到期时间`、`当前产品组合`）
+   - 视 `当前产品组合` 为购买产品，跳过信息收集模板第 2 项追问
+3. 若返回 `status = multiple`：
+   - 直接输出 `selection_prompt`
+   - 等待用户确认后继续生成 90 天计划
+4. 若返回 `status = none`：
+   - 按工具返回文案，向用户补充收集购买产品、合同金额、到期时间
+5. Skill 不再重复拼接合同选择表格，统一使用 `contract_resolver` 的稳定输出。
 
 ## 生成内容（信息充足后输出）
 
@@ -131,7 +134,9 @@
 | **行业切入场景参考**（第 2 节） | `industrial_chain_get_industry_chain_sys` | 了解客户在产业链中的位置（上游/中游/下游），精准推荐价值场景 | 需要根据产业链位置选择切入场景时 |
 | **行业切入场景参考**（第 2 节） | `bocha_web_search_sys` | 搜索客户所在行业近期数字化转型典型场景 | 需要补充行业特定场景参考时 |
 | **客户联系人信息**（第 6 节） | `company_get_mobile_sys` | 获取客户企业联系方式，辅助关键联系人识别和建联准备 | 关键联系人信息不完整时 |
-| **客户 CRM 历史记录**（全流程） | `fanfine_crm_customer_sys` | 查询客户在帆软 CRM 中的合同记录和历史状态 | 接手新客户或信息不完整时 |
+| **合同预选**（生成内容前） | `contract_resolver` | 标准化合同列表、自动处理单/多合同分支，并返回稳定提示与会话变量写入字段 | 信息收集完成后（建议优先调用） |
+| **客户 CRM 历史记录**（全流程） | `fanfine_crm_customer_sys` | 查询客户在帆软 CRM 中的合同记录和历史状态 | `contract_resolver` 需要补充原始 CRM 数据时 |
+| **Onboarding 存档初始化** | `archive_writer` | 按统一协议创建/更新客户 JSON 存档，处理 write_if_null 与联系人/备注写入 | 90 天计划生成后（必须执行） |
 | **行业同类企业参考**（第 2 节） | `crm_filter_query_sys` | 筛选同行业已成功 Onboarding 的帆软客户，提炼同行最佳 Onboarding 路径 | 需要说明「同行都在这么做」时 |
 | **Onboarding 可视化**（第 1 节） | `show_widget` | 生成 Onboarding 甘特图/时间线可视化 | 90 天计划制定完成后 |
 
@@ -143,52 +148,32 @@
 
 ## 存档操作
 
-Onboarding 计划生成后，执行以下存档操作（新客户初始化）：
+Onboarding 计划生成后，统一调用 `archive_writer` 完成新客户初始化或增量写入。
 
-**Step A：创建新存档文件**
-用 `read` 检查 `files/clients/{客户名称}.json` 是否存在：
-- 不存在 → 读取 `files/clients/_template.json` 作为模板，填入以下字段后用 `write` 写入 `files/clients/{客户名称}.json`
-- 已存在 → 直接在现有文件基础上更新
+**建议调用载荷：**
+- `customer_name` = 客户名称
+- `skill_name` = "SKILL-03"
+- `create_if_missing` = true
+- `write_rules`：
+  - `scores.bi_stage` = `write_if_null`
+- `patch`：
+  - `meta.archive_version` = "1.0"
+  - `basic.customer_name`
+  - `basic.industry`（若已知）
+  - `basic.enterprise_scale`（若已知）
+  - `scores.digital_maturity` = 本次数字化成熟度等级
+  - `scores.bi_stage` = "阶段01"
+  - `products.current_products` = 购买产品列表
+  - `contacts` = 本次识别联系人数组
+  - `notes` = 追加一条「Onboarding 计划已创建，首个价值场景：{场景名称}」
+- `array_merge_rules`：
+  - `contacts` 使用 `upsert_by_key(name)`
+  - `notes` 使用 `append`
 
-**Step B：写入字段**
-- `meta.archive_version` ← "1.0"
-- `meta.created_at` ← 当天日期（仅新建时写入）
-- `meta.updated_at` ← 当天日期
-- `meta.updated_by_skill` ← "SKILL-03"
-- `basic.customer_name` ← 客户名称
-- `basic.industry` ← 客户行业（若已知）
-- `basic.enterprise_scale` ← 客户规模（若已知）
-- `scores.digital_maturity` ← 本次判定的数字化成熟度等级（如 "L2单元级"）
-- `scores.bi_stage` ← "阶段01"（新客户默认）
-  注意：bi_stage 写入模式为 write_if_null，仅当字段为 null 时写入。若已有值（如 SKILL-07 已更新），不覆盖。
-- `products.current_products` ← 购买产品列表
-- `contacts` ← 从信息收集中识别的联系人，每人一个对象：
-```json
-{
-  "name": "{姓名}",
-  "role": "{决策者/影响者/使用者/技术把关人/采购执行人/Key User}",
-  "title": "{职位}",
-  "department": null,
-  "attitude": null,
-  "last_interaction": "{当天日期}",
-  "interaction_depth": null,
-  "is_key_user": false,
-  "notes": null
-}
-```
-
-**Step C：写入备注**
-在 `notes` 数组中追加一条：
-```json
-{
-  "date": "{当天日期}",
-  "content": "Onboarding 计划已创建，首个价值场景：{场景名称}",
-  "source_skill": "SKILL-03"
-}
-```
-
-**Step D：写回文件**
-用 `write` 将完整 JSON 写回 `files/clients/{客户名称}.json`。
+**执行约束：**
+1. `archive_writer` 负责：读取/创建文件、基础校验、`meta.created_at/updated_at/updated_by_skill` 的最终写入。
+2. `scores.bi_stage` 只在现值为 null 时写入；若已有值，以已有值为准。
+3. 若工具校验失败，必须显式提示用户，并保留本次 Onboarding 方案正文输出。
 
 ## 注意事项
 - 结合 L06（高层对颜值敏感）：若有高层使用场景，前置 UI 规范开发

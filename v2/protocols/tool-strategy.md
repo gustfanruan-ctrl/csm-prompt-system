@@ -67,6 +67,8 @@
 | 企业工商变更 | `company_get_business_change_sys` | 法人/股东/范围变更 |
 | KMS 知识检索 | `kms_reader_sys` | 帆软内部知识库搜索 |
 | 可视化图表 | `show_widget` | 交互式雷达图/趋势图 |
+| 合同预选 | `contract_resolver` | 统一处理单/多合同选择与会话变量写入 |
+| 客户存档写入 | `archive_writer` | 统一处理客户 JSON 存档 merge、history 与校验 |
 | PPT 生成 | `fanruan-style-ppt_sys` / `pptx_sys` | 帆软风格幻灯片 |
 | 竞品情报 | `competitor-daily-report_sys` | 结构化竞品动态报告 |
 | 图片分析 | `analyze_image` | OCR 提取截图文字 |

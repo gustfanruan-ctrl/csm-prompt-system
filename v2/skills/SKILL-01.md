@@ -24,20 +24,23 @@
 
 ## 合同前置选择（信息收集完成后、生成内容前执行）
 
-调用 `fanfine_crm_customer_sys` 查询该客户名下所有有效合同列表，按以下规则处理：
+调用 `contract_resolver` 统一处理合同预选，至少传入：
+- `customer_name` = 客户名称
+- `purpose` = "风险评估"
+- `include_sign_date` = false
 
-- 返回 **1 份合同** → 自动选定，将以下字段写入会话变量后直接继续：
-  - `合同金额` ← 合同金额
-  - `合同到期时间` ← 合同到期日期
-  - `当前产品组合` ← 合同产品线
-  - 跳过信息收集模板第 3 项的追问
-- 返回 **≥ 2 份合同** → 输出以下确认消息，等待用户回复序号后再继续：
-
-「检测到该客户名下存在多份合同，请选择本次风险评估对应的合同：
-| 序号 | 产品线 | 合同金额 | 到期日期 |
-请输入序号确认。」
-
-- **CRM 无合同记录** → 提示「未查询到合同记录，请手动补充：当前合同金额 & 到期时间」，等待用户填写后继续。
+执行规则：
+1. 工具内部优先复用 CRM 合同记录；若前文已拿到 `fanfine_crm_customer_sys` 的原始合同列表，可直接作为 `contracts` 传入，避免重复查询。
+2. 若返回 `status = single`：
+   - 直接采用 `selected_contract`
+   - 将 `session_updates` 写入会话变量（至少包含 `合同金额`、`合同到期时间`、`当前产品组合`）
+   - 跳过信息收集模板第 3 项追问
+3. 若返回 `status = multiple`：
+   - 直接输出工具返回的 `selection_prompt`
+   - 等待用户回复序号后，再将选中合同写入会话变量
+4. 若返回 `status = none`：
+   - 提示用户手动补充：当前合同金额 & 到期时间
+5. Skill 不再重复手写表格、分支文案，合同选择以 `contract_resolver` 返回结果为准。
 
 ## 生成内容（信息充足后输出）
 
@@ -152,7 +155,9 @@
 | **客户经营状况判断**（第 4 节） | `management_risk_get_oper_abnorm_list_sys` | 查询客户是否被列入经营异常名录，直接反映经营健康度 | 判断客户经营状态时（建议必调用） |
 | **根因分析**（第 2 节） | `company_get_business_change_sys` | 获取客户近期工商变更记录（法人变更、股东变更、经营范围变更），识别「组织变动」这一高频流失根因 | 怀疑客户存在组织变动时（建议必调用） |
 | **客户经营状况判断**（第 4 节） | `enterprise_portrait_get_hire_list_sys` | 查看客户招聘动态——大量招聘=扩张期（低风险），停止招聘=收缩期（高风险） | 判断客户扩张/收缩信号时 |
-| **风险等级评估**（第 1 节） | `fanfine_crm_customer_sys` | 查询客户在帆软 CRM 中的历史合同记录、当前客户状态、签单金额趋势 | 合同信息不明确时 |
+| **合同预选**（生成内容前） | `contract_resolver` | 标准化合同列表、单合同自动选定、多合同返回稳定选择提示，并产出会话变量写入字段 | 信息收集完成后（建议优先调用） |
+| **风险等级评估**（第 1 节） | `fanfine_crm_customer_sys` | 查询客户在帆软 CRM 中的历史合同记录、当前客户状态、签单金额趋势 | 合同原始数据缺失且 `contract_resolver` 无法直接复用时 |
+| **风险评估存档** | `archive_writer` | 按统一协议写入风险结论、竞品更新与历史快照 | 输出完成后（必须执行） |
 | **根因分析**（第 2 节） | `crm_filter_query_sys` | 筛选同行业、同阶段的客户数据，对比流失风险指标，判断当前客户是否异常 | 需要横向对比参照时 |
 | **行业景气度判断**（第 4 节） | `bocha_web_search_sys` | 搜索客户所在行业当前政策利好/利空、行业景气指数 | 不确定行业整体走势时 |
 | **干预行动计划**（第 5 节） | `kms_reader_sys` | 检索帆软 KMS 中同类流失挽回的成功案例和标准化 SOP，使干预计划有据可依 | 制定干预计划前 |
@@ -167,33 +172,25 @@
 
 ## 存档操作
 
-风险评估完成后，执行以下存档操作：
+风险评估完成后，统一调用 `archive_writer` 写入客户 JSON 存档，Skill 只负责组织结构化载荷，不再手写 read/write/历史数组处理细节。
 
-**Step A：读取现有存档**
-用 `read` 读取 `files/clients/{客户名称}.json`。文件不存在则先 CREATE。
+**建议调用载荷：**
+- `customer_name` = 客户名称
+- `skill_name` = "SKILL-01"
+- `history_pushes`：当旧 `scores.risk_level` 非空时，将 `{date, level, root_cause, hit_conditions}` 压入 `history.risk_assessments`，最大保留 12 条
+- `patch`：
+  - `scores.risk_level`
+  - `scores.risk_hit_conditions`
+  - `scores.risk_root_cause`
+  - `scores.risk_assessed_at`
+  - `scores.competitor_threat_level`（若有更新）
+  - `competitor.identified_competitors`（若识别到新竞品或状态升级）
+- `array_merge_rules`：`competitor.identified_competitors` 使用 `upsert_by_key(name)`
 
-**Step B：历史快照压入**
-若 JSON 中 `scores.risk_level` 非 null，将旧评估构造为历史快照对象：
-```json
-{
-  "date": "{scores.risk_assessed_at 的值}",
-  "level": "{scores.risk_level 的值}",
-  "root_cause": "{scores.risk_root_cause 的值}",
-  "hit_conditions": {scores.risk_hit_conditions 的值}
-}
-```
-插入 `history.risk_assessments` 数组头部。长度 > 12 则删除末尾。
-
-**Step C：写入新评估**
-- `scores.risk_level` ← 本次风险等级
-- `scores.risk_hit_conditions` ← 本次命中条件数组
-- `scores.risk_root_cause` ← 本次根因分类
-- `scores.risk_assessed_at` ← 当天日期
-- `scores.competitor_threat_level` ← 本次竞品威胁等级（若有更新）
-- 若识别到新竞品，更新 `competitor.identified_competitors` 数组
-
-**Step D：更新 meta 并写回**
-`meta.updated_at` ← 当天日期，`meta.updated_by_skill` ← "SKILL-01"。用 `write` 写回。
+**执行约束：**
+1. `archive_writer` 负责：读取/创建文件、history 滚动、基础校验、`meta.updated_at` 与 `meta.updated_by_skill` 更新。
+2. 若工具返回 `status = validation_failed`，必须在回复中显式提示「⚠️ 存档写入失败」及原因。
+3. 若工具写入成功，后续 Skill 直接从客户 JSON 中读取最新风险结论，无需重复解释底层 merge 过程。
 
 ## 注意事项
 - 结合【反面教训库】主动提示相关风险（如 L07 组织变动、L09 高层触达不足等）

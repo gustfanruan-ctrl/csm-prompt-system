@@ -1,0 +1,29 @@
+{
+  "name": "customer_profile_html_renderer",
+  "description": "Render a deterministic single-file HTML customer profile from a structured analysis payload. Saves the HTML file and returns the output path with a short summary.",
+  "display_name": "客户档案 HTML 渲染器",
+  "description_zh": "将结构化客户分析载荷稳定渲染为单文件 HTML 客户档案，并保存输出文件",
+  "timeout": 60,
+  "retry": 0,
+  "max_result_size": 12000,
+  "params": {
+    "customer_name": {
+      "type": "string",
+      "description": "Customer name shown in the page header and used in the output file name."
+    },
+    "profile_payload": {
+      "type": "object",
+      "description": "Structured rendering payload. Recommended shape: {header, metrics, sections, footer, meta}. sections is an array of section objects; each section supports title, body_html/body_markdown/body_text, and default_open."
+    },
+    "file_name": {
+      "type": "string",
+      "description": "Optional output HTML file name. If empty, the tool auto-generates one.",
+      "default": ""
+    },
+    "mode": {
+      "type": "string",
+      "description": "create or update. Only used for summary text and metadata.",
+      "default": "create"
+    }
+  }
+}

@@ -138,45 +138,24 @@
 
 ## 存档操作
 
-续费策略生成后，执行以下存档操作：
+续费策略生成后，统一调用 `archive_writer` 写入客户 JSON 存档。
 
-**Step A：读取现有存档**
-用 `read` 读取 `files/clients/{客户名称}.json`。文件不存在则先按 `_template.json` 结构 CREATE。
+**建议调用载荷：**
+- `customer_name` = 客户名称
+- `skill_name` = "SKILL-05"
+- `history_pushes`：当旧 `scores.renewal_willingness` 与 `scores.renewal_assessed_at` 非空时，将 `{date, willingness, competitor_threat_level, renewal_start_date}` 压入 `history.renewal_assessments`，最大保留 12 条
+- `patch`：
+  - `scores.renewal_willingness`
+  - `scores.renewal_start_date`
+  - `scores.renewal_assessed_at`
+  - `scores.competitor_threat_level`（若有更新）
+  - `competitor.identified_competitors`（若识别到新竞品或威胁级别升级）
+- `array_merge_rules`：`competitor.identified_competitors` 使用 `upsert_by_key(name)`
 
-**Step B：历史快照压入**
-若 JSON 中 `scores.renewal_willingness` 非 null 且 `scores.renewal_assessed_at` 非 null（即存在旧评估），将旧评估构造为历史快照对象：
-```json
-{
-  "date": "{scores.renewal_assessed_at 的值}",
-  "willingness": "{scores.renewal_willingness 的值}",
-  "competitor_threat_level": "{scores.competitor_threat_level 的值}",
-  "renewal_start_date": "{scores.renewal_start_date 的值}"
-}
-```
-插入 `history.renewal_assessments` 数组头部（index 0）。若数组长度 > 12，删除末尾记录。
-
-**Step C：写入新评估**
-- `scores.renewal_willingness` ← 本次判定的续费意愿等级
-- `scores.renewal_start_date` ← 本次计算的建议启动续费日期（YYYY-MM-DD 格式）
-- `scores.renewal_assessed_at` ← 当天日期
-- `scores.competitor_threat_level` ← 本次竞品威胁等级（若有更新）
-- 若识别到新竞品，在 `competitor.identified_competitors` 数组中追加新竞品对象：
-```json
-{
-  "name": "{竞品名称}",
-  "presence_type": "{客户口头提及/客户主动评估/已在内部试点/已在内部正式使用/曾用已弃}",
-  "affected_departments": [],
-  "first_detected": "{当天日期}",
-  "last_updated": "{当天日期}",
-  "notes": null
-}
-```
-已存在的竞品更新 `last_updated` 和 `presence_type`（若有升级）。
-
-**Step D：更新 meta 并写回**
-- `meta.updated_at` ← 当天日期
-- `meta.updated_by_skill` ← "SKILL-05"
-用 `write` 将完整 JSON 写回 `files/clients/{客户名称}.json`。
+**执行约束：**
+1. `archive_writer` 负责：读取/创建文件、history 滚动、`meta` 更新、基础校验。
+2. 已存在的竞品对象通过 `name` 去重并更新 `last_updated` / `presence_type`；不存在时追加。
+3. 若工具返回校验失败，正文仍保留续费策略，但必须显式提示存档未完成。
 
 ## 注意事项
 - 续费应提前 90-120 天启动（弱意愿客户需更早）
