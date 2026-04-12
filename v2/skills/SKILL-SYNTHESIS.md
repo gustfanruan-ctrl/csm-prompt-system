@@ -42,7 +42,8 @@
 
 | 条件 | 转换分 |
 |------|-------|
-| `scores.health_total` 有值（0-100） | 直接取值 |
+| `scores.health_level` = `新客基线` | 固定 50 分（新客基线数据不足，取保守中位值） |
+| `scores.health_total` 有值（0-100）且 `health_level` ≠ `新客基线` | 直接取值 |
 | `scores.health_total` 为 null | 该组不参与计算，权重重分配 |
 
 **risk_assessment（权重 20%）：**
