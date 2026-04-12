@@ -1,10 +1,3 @@
----
-> **执行前自动加载（由 system-prompt.md 入口协议完成）：**
-> - protocols/execution-protocol.md（检索 + JSON 存档 + 收尾协议）
-> - protocols/tool-strategy.md（工具策略 + 调用约束）
-> - files/clients/{safe_name(客户名称)}.json（若已知客户；safe-name 规则同 archive_writer）
----
-
 # [SKILL-04] 增购 / 扩展提案策略
 
 ## 触发条件
@@ -129,10 +122,6 @@
 
 > **调用原则：** 行业规律和竞品数据优先通过工具获取客观依据；CRM 工具用于核实客户历史。
 
-> **⚡ 并行调用优化：**
-> · 组 A：`business_get_company_detail_sys` + `company_get_async_report_list_sys` + `company_get_company_news_sys`
-> · 组 B：`bidding_get_bidding_list_sys` + `company_get_company_branches_sys` + `enterprise_portrait_get_hire_list_sys`
-> · 组 C：`fanfine_crm_customer_sys` + `crm_filter_query_sys`
 
 ## 存档操作
 

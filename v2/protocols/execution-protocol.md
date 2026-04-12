@@ -29,6 +29,8 @@
 
 **Step 2：检索共享知识库** — 在知识库中搜索 [KB-00]，获取方法论、案例、竞品策略等支撑信息。
 
+> 例外：`SKILL-ROUNDTABLE` 默认为只读讨论场景，不默认检索 [KB-00]/[KB-01]/[KB-02]；仅在用户明确要求引用案例、方法论或行业资料时，才追加对应检索。
+
 **Step 2.1：行业卡片加载** — 若会话变量 `行业` 已填充，按以下规则匹配并读取行业卡片：
 
 匹配规则（按优先级）：
@@ -142,7 +144,7 @@
 | SKILL-09 | contacts.*.last_interaction, open_items.*, notes | contacts: overwrite; open_items/notes: write |
 | SKILL-10 | notes | write（不自动触发存档） |
 | SKILL-SYNTHESIS | scores.overall_health_index, scores.overall_health_level, scores.overall_health_breakdown, scores.overall_health_coverage, scores.overall_health_assessed_at | write |
-| SKILL-TRAINING | files/training/{客户名称}_log.json（独立训练日志，非客户存档） | write |
+| SKILL-TRAINING | files/training/{safe_name(客户名称或训练主题)}_log.json（独立训练日志，非客户存档） | write |
 | SKILL-END Step 5 | files/system/improvement_log.json（独立改进日志） | overwrite |
 | 用户直接告知 | basic.*, contacts, products.current_products | write |
 
@@ -430,7 +432,7 @@ archive_writer 调用示例（SKILL-01 写入风险等级）
 
 **2b-preview. 写入前预览（执行 2b 写入之前必须先输出此步骤，不可跳过）**
 
-**场景链判断（优先执行）：** 若当前 Skill 为场景链中的非末尾节点（如 /续费全流程 中的 SKILL-07、SKILL-01），跳过 2b-preview，直接静默执行 2b 写入，不等待用户确认。用户交互确认由末尾 Skill 的 2b-preview 统一处理。
+**场景链判断（优先执行）：** 若当前 Skill 为场景链中的非末尾节点（如 /续费全流程 中的 SKILL-07、SKILL-01），跳过 2b-preview，直接静默执行 2b 写入，不等待用户确认。用户交互确认由末尾 Skill 的 2b-preview 统一处理。若场景链存在显式跳过分支（如“续费意愿=强，跳过 SKILL-01”），必须在末尾 Skill 的确认摘要中同步展示「已跳过节点、跳过原因、沿用的状态变量」。
 
 预览时，使用本 Skill 生成的 `patch`、`write_rules`、`history_pushes`、`array_merge_rules` 调用 `archive_writer` 的预览能力，仅展示将要变化的业务字段摘要（不展示 `meta.updated_at` 和 `meta.updated_by_skill`）。
 
@@ -549,6 +551,6 @@ archive_writer 调用示例（SKILL-01 写入风险等级）
 | 轻量问答（未触发完整 Skill） | 不执行本协议 |
 | `/帮助`、`/状态`、`/存档` 等非 Skill 指令 | 不执行本协议 |
 | SKILL-TRAINING | 不执行本协议（训练模块有独立的评分和存档逻辑） |
-| SKILL-ROUNDTABLE | 不执行本协议（圆桌讨论为只读分析，不写入客户存档） |
+| SKILL-ROUNDTABLE | 不执行本协议（圆桌讨论为只读分析；默认不检索 KB，不写入客户存档） |
 | SKILL-02/06/10（标注不自动存档） | Step 2 跳过 JSON 写入，其余步骤正常执行 |
 </skill_end_protocol>

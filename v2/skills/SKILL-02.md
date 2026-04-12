@@ -1,10 +1,3 @@
----
-> **执行前自动加载（由 system-prompt.md 入口协议完成）：**
-> - protocols/execution-protocol.md（检索 + JSON 存档 + 收尾协议）
-> - protocols/tool-strategy.md（工具策略 + 调用约束）
-> - files/clients/{safe_name(客户名称)}.json（若已知客户；safe-name 规则同 archive_writer）
----
-
 # [SKILL-02] QBR 季度业务回顾准备
 
 ## 触发条件
@@ -91,9 +84,6 @@
 
 > **调用原则：** 工具调用所得数据直接注入对应分析节，标注来源。
 
-> **⚡ 并行调用优化：**
-> · 组 A（企业画像包）：`business_get_company_detail_sys` + `company_get_company_news_sys` + `company_get_async_report_list_sys`
-> · 组 B（知识检索包）：`kms_reader_sys` + `bocha_web_search_sys`
 
 ## 注意事项
 - 结合【反面教训库】提示风险（如 L03 核心专家负担、L04 口径不一等）

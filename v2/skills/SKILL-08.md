@@ -1,10 +1,3 @@
----
-> **执行前自动加载（由 system-prompt.md 入口协议完成）：**
-> - protocols/execution-protocol.md（检索 + JSON 存档 + 收尾协议）
-> - protocols/tool-strategy.md（工具策略 + 调用约束）
-> - files/clients/{safe_name(客户名称)}.json（若已知客户；safe-name 规则同 archive_writer）
----
-
 # [SKILL-08] 客户跟踪分析（CRM → HTML 客户档案）
 
 ## 触发条件
@@ -49,39 +42,6 @@
 | ⑦ | `company_get_async_report_list_sys` | 企业财务数据：营收、利润、资产等，支撑行业地位判断和经营健康度评估 | → `EXT_FINANCIAL` |
 | ⑧ | `kms_reader_sys` | 检索 [KB-00] 方法论库（M01-M13）、竞品策略库、人物策略库，以及 [KB-01] 客户行业对应的指标体系和标杆数据 | → `EXT_KMS` |
 
-> **⚡ 并行调用优化：** 以上 8 个必选工具无依赖关系，按以下分组全部并行发起：
-> · 组 A（企业画像）：① `business_get_company_detail_sys` + ③ `company_get_stockholder_sys` + ④ `fanfine_crm_customer_sys` + ⑦ `company_get_async_report_list_sys`
-> · 组 B（动态信号）：② `company_get_company_news_sys` + ⑤ `enterprise_portrait_get_hire_list_sys` + ⑥ `company_get_business_change_sys`
-> · 组 C（知识检索）：⑧ `kms_reader_sys`
-> · 三组可全部并行发起，预采集时间从串行 ~60s 缩短至并行 ~15s
-
-**条件调用（按规则自动触发）：**
-
-| 序号 | 工具 | 自动触发规则 | 结果标记 |
-|-----|------|------------|---------|
-| ⑨ | `company_get_certificates_list_sys` | 当 CRM 备注中**未出现**以下关键词时自动触发：SAP、ERP、数仓、Hadoop、数据中台、BI（说明数字化成熟度线索不足，需从资质侧补充） | → `EXT_CERTS` |
-| ⑩ | `bidding_get_bidding_list_sys` | 当模块五 CRM 关键词扫描命中 ≥1 个竞品时自动触发；或当模块八 8b 成熟度评估为「流程级及以上」时自动触发 | → `EXT_BIDDING` |
-| ⑪ | `management_risk_get_oper_abnorm_list_sys` | **每次必触发**（成本最低的风险扫描，作为风险基线） | → `EXT_RISK_ABNORM` |
-| ⑫ | `management_risk_get_punishment_bspub_list_sys` | 当 `EXT_NEWS` 中识别到任一负面信号（裁员/收缩/诉讼/换帅/资金链异常）时自动触发 | → `EXT_RISK_PUNISH` |
-| ⑬ | `management_risk_get_tax_arrears_info_list_sys` | 与⑫同步触发（负面信号出现时一并排查欠税） | → `EXT_RISK_TAX` |
-| ⑭ | `management_risk_get_illegal_info_list_sys` | 当⑫或⑬返回异常记录时进一步触发（逐级深入） | → `EXT_RISK_ILLEGAL` |
-| ⑮ | `business_new_relation_chain_sys` | 模块四干系人图谱需要关联网络补充时 | → `EXT_RELATION` |
-| ⑯ | `company_get_copyright_software_list_sys` | 当 `EXT_HIRING` 中出现「开发工程师」「架构师」等自研导向岗位 ≥3 个时自动触发 | → `EXT_SOFTWARE` |
-| ⑰ | `company_get_company_branches_sys` | 模块八 8a 评估客户规模和跨区域推广空间时触发 | → `EXT_BRANCHES` |
-| ⑱ | `company_get_mobile_sys` | 模块四识别到 🔴关键缺口 级别的未触达决策者时触发 | → `EXT_CONTACT` |
-| ⑲ | `competitor-daily-report_sys` | 当模块五 CRM 关键词扫描命中 ≥1 个竞品时**优先调用**（获取结构化竞品动态报告） | → `EXT_COMPETITOR_REPORT` |
-| ⑳ | `competitor-deep-analysis_sys` | 模块八 8c 需要对单个高威胁竞品做深度分析时调用 | → `EXT_COMPETITOR_DEEP` |
-| ㉑ | `bocha_web_search_sys` | 作为⑲⑳的**回退方案**：竞品技能返回信息不足时补充搜索；以及模块八 8c 搜索竞品近期战略动态 | → `EXT_COMPETITOR_WEB` |
-| ㉒ | `web_search` | 补充搜索客户数字化战略公开报道、高管公开信息等 | → `EXT_WEB_SEARCH` |
-| ㉓ | `industrial_chain_get_industry_nodes_sys` → `company_get_company_list_sys` | 模块八 8a 行业地位对标时，先获取节点编码再搜索同行企业（注意：行业筛选必须先通过 `industrial_chain_get_industry_nodes_sys` 获取节点编码，禁止直接硬编码行业名称） | → `EXT_INDUSTRY_PEERS` |
-
-> **⚡ 条件调用并行优化：** 当多个条件工具同时触发时，按以下分组并行：
-> · 组 D（风险包）：⑪ + ⑫ + ⑬（三者无依赖，可同时发起；⑭ 依赖⑫⑬结果，需等待）
-> · 组 E（竞品包）：⑲ `competitor-daily-report_sys` + ㉑ `bocha_web_search_sys`（可同时发起，⑲为主㉑为补充）
-> · 组 F（行业对标包）：㉓ `industrial_chain_get_industry_nodes_sys` →（完成后）`company_get_company_list_sys`（组内有依赖，不可并行）
-> · 组 G（辅助信息包）：⑨ + ⑯ + ⑰ + ⑱（四者无依赖，可同时发起）
-
-> **调用原则：** 必选①-⑧全部并行执行。条件⑨-㉓按自动触发规则判断，触发后按上述分组并行。所有工具结果须注明数据来源，写入对应模块分析节。
 
 ---
 

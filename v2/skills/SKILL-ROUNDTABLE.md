@@ -1,10 +1,3 @@
----
-> **执行前自动加载（由 system-prompt.md 入口协议完成）：**
-> - protocols/execution-protocol.md（检索 + JSON 存档 + 收尾协议）
-> - protocols/tool-strategy.md（工具策略 + 调用约束）
-> - files/clients/{safe_name(客户名称)}.json（若已知客户；safe-name 规则同 archive_writer）
----
-
 # [SKILL-圆桌] CSM 圆桌讨论
 
 ## 触发条件
@@ -41,6 +34,8 @@
 
 ### Step 1：读取客户 JSON 存档
 
+> 本 Skill 默认为只读分析场景：使用会话变量 + 客户 JSON 构建 topic，不默认检索 KB-00/KB-01/KB-02；仅当用户明确要求引用案例、方法论或行业资料时，才追加对应检索。
+
 若会话变量中已有 `客户名称`，先按 `archive_writer` 的 safe-name 规则将其归一化，再执行：
 ```
 read("files/clients/{safe_name(客户名称)}.json")
@@ -69,6 +64,7 @@ read("files/clients/{safe_name(客户名称)}.json")
 
 ```
 【本次圆桌约束】
+· 默认不检索 KB-00/KB-01/KB-02；仅在用户明确要求引用案例/方法论时追加检索
 · 不执行健康度评分，不引用风险等级条件表，不引用增购成熟度判定规则
 · 不生成正式交付物，不写入客户档案
 · 只提供视角和思考方向，不下结论，不对议题做最终判断
@@ -218,6 +214,7 @@ read("files/clients/{safe_name(客户名称)}.json")
 | 规则 | 说明 |
 |------|------|
 | 只读 JSON，不写入 | 发起前读取客户 JSON 存档用于构建 Topic，圆桌全程及结束后均不执行任何 JSON 写入操作 |
+| 默认不检索 KB | 除非用户明确要求引用案例/方法论/行业资料，否则不主动检索 KB-00/KB-01/KB-02 |
 | 不触发 SKILL-END | 圆桌结束后不执行收尾协议，不写入存档，不计入交付物 |
 | 不执行刚性判定 | 三个角色均不引用健康度评分条件表、续费意愿分级规则、增购成熟度评分表 |
 | 不自动衔接下游 Skill | 圆桌结束即止，用户自行决定是否执行后续指令 |

@@ -1,10 +1,3 @@
----
-> **执行前自动加载（由 system-prompt.md 入口协议完成）：**
-> - protocols/execution-protocol.md（检索 + JSON 存档 + 收尾协议）
-> - protocols/tool-strategy.md（工具策略 + 调用约束）
-> - files/clients/{safe_name(客户名称)}.json（若已知客户；safe-name 规则同 archive_writer）
----
-
 # [SKILL-06] 大客户高层汇报方案
 
 ## 触发条件
@@ -99,9 +92,6 @@
 
 > **调用原则：** 高层汇报对数据时效性要求最高，趋势类数据优先联网搜索验证；ROI 和合同数据从 CRM 工具核实。
 
-> **⚡ 并行调用优化：**
-> · 组 A：`kms_reader_sys` + `bocha_web_search_sys` + `competitor-daily-report_sys`
-> · 组 B：`company_get_async_report_list_sys` + `fanfine_crm_customer_sys` + `business_get_company_detail_sys`
 
 ## 注意事项
 - 结合 L06：高层对颜值敏感，PPT 视觉质量要高

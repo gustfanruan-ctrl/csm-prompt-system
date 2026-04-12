@@ -1,10 +1,3 @@
----
-> **执行前自动加载（由 system-prompt.md 入口协议完成）：**
-> - protocols/execution-protocol.md（仅使用 retrieval_protocol / json_archive_protocol；不执行 skill_end_protocol）
-> - protocols/tool-strategy.md（仅用于约束；本 Skill 不调用外部工具）
-> - files/clients/{safe_name(客户名称)}.json（若训练基于真实客户；safe-name 规则同 archive_writer）
----
-
 # [SKILL-TRAINING] CSM 对话训练
 
 ## 触发条件
@@ -113,7 +106,7 @@
 5. 下一轮训练建议（建议场景 / 建议难度 / 建议重点动作）。
 
 ### Step 6：训练日志持久化
-将本次训练结果写入 `files/training/{客户名称或训练主题}_log.json`。
+将本次训练结果写入 `files/training/{safe_name(客户名称或训练主题)}_log.json`。
 
 - 若文件不存在：CREATE
 - 若文件已存在：在 `records` 数组头部插入本次记录
@@ -173,5 +166,5 @@
 6. **允许提前终止**：用户说“结束训练/暂停到这里”时，立即收束并进入 Step 5；日志中 `ended_early=true`。
 7. **反馈必须具体**：所有改进建议都必须对应到用户说过的具体话术或缺失动作。
 8. **默认不写客户档案**：除训练日志外，不写 `files/clients/`，不修改客户评分。
-9. **训练结果可连续追踪**：若同一客户/主题多次训练，应优先沿用已有日志文件并累计记录。
+9. **训练结果可连续追踪**：若同一客户/主题多次训练，应优先沿用同一 safe-name 规则归一化后的日志文件并累计记录。
 10. **输出顺序固定**：训练设定卡 → 对话正文 → 评分复盘 → 日志写入结果。

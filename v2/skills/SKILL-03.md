@@ -1,14 +1,10 @@
----
-> **执行前自动加载（由 system-prompt.md 入口协议完成）：**
-> - protocols/execution-protocol.md（检索 + JSON 存档 + 收尾协议）
-> - protocols/tool-strategy.md（工具策略 + 调用约束）
-> - files/clients/{safe_name(客户名称)}.json（若已知客户；safe-name 规则同 archive_writer）
----
-
 # [SKILL-03] 新客户 Onboarding 计划
 
 ## 触发条件
 用户输入 /场景3，或被主路由通过自然语言匹配分发到本 Skill。
+
+## 场景链说明
+`/新客启动` 链路保持为 `SKILL-03 → SKILL-07`：本 Skill 先建立 Onboarding 基础信息与阶段信息；后续 SKILL-07 若检测到 `BI阶段=阶段01` 且 `合同签订日期≤35天`，则自动进入「新客基线模式」。
 
 ## 信息收集
 进入本 Skill 后，首先检查上下文中是否已有足够客户信息。若信息不足，输出以下收集模板：
@@ -142,9 +138,6 @@
 
 > **调用原则：** 工具数据优先用于「数字化成熟度判断」和「行业场景选择」两个环节，Onboarding 计划本体仍以客户提供信息为主。
 
-> **⚡ 并行调用优化：**
-> · 组 A：`enterprise_portrait_get_hire_list_sys` + `business_get_company_detail_sys` + `company_get_certificates_list_sys`
-> · 组 B：`kms_reader_sys` + `bocha_web_search_sys`
 
 ## 存档操作
 

@@ -1,10 +1,3 @@
----
-> **执行前自动加载（由 system-prompt.md 入口协议完成）：**
-> - protocols/execution-protocol.md（检索 + JSON 存档 + 收尾协议）
-> - protocols/tool-strategy.md（工具策略 + 调用约束）
-> - files/clients/{safe_name(客户名称)}.json（若已知客户；safe-name 规则同 archive_writer）
----
-
 # [SKILL-10] 数字人才方案生成
 
 ## 触发条件
@@ -96,6 +89,3 @@
 
 > **调用原则：** 行业背景注入是本 Skill 工具调用的核心场景，建议每次生成方案前主动搜索一次最新的行业数字人才数据。
 
-> **⚡ 并行调用优化：**
-> · 组 A：`kms_reader_sys` + `bocha_web_search_sys`
-> · 组 B：`business_get_company_detail_sys` + `enterprise_portrait_get_hire_list_sys` + `company_get_certificates_list_sys`

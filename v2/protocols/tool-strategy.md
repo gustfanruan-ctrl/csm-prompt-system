@@ -72,12 +72,40 @@
 | PPT 生成 | `fanruan-style-ppt_sys` / `pptx_sys` | 帆软风格幻灯片 |
 | 竞品情报 | `competitor-daily-report_sys` | 结构化竞品动态报告 |
 | 图片分析 | `analyze_image` | OCR 提取截图文字 |
+| 行业研究 | `industry-research_sys` | 生成深度行业分析 |
+| 企业资质 | `company_get_certificates_list_sys` | 查询高新/ISO 等资质 |
+| 政策补贴 | `company_get_eligible_subsidy_list_sys` | 查询可申报补贴项目 |
+| 人才方案路由表 | `get_routing_table` | 读取数字人才方案路由信息 |
+| 人才方案单元元数据 | `get_units_meta` | 获取方案单元总览 |
+| 组合模板 | `get_combo_template` | 读取数字人才方案组合模板 |
+| 单元摘要 | `get_unit_summary` | 读取方案单元摘要 |
+| 单元详情 | `get_unit_detail` | 读取方案单元详情 |
+| 参考资料索引 | `get_references_index` | 查询可用参考资料清单 |
+| 参考资料文件 | `get_reference_file` | 读取指定参考资料 |
 
 </file_ops>
 
+<tool_priority_levels>
+
+## 三、工具调用优先级分级
+
+各 Skill 的工具调用建议统一使用以下四档标记：
+- `MUST`：必须调用。若 Skill 文档标注为 MUST，则优先级高于全局「不确定时默认不调用」。
+- `SHOULD`：推荐调用。信息不足、需要客观背书或结果质量会明显提升时优先调用。
+- `IF`：条件调用。仅在对应触发条件成立时调用。
+- `MAY`：可选调用。仅在时间/成本允许且对结果有增益时调用。
+
+执行规则：
+1. Skill 文档中标注 `MUST` 的工具，视为当前场景的强约束，不受「默认不调用」限制。
+2. Skill 文档未标注等级时，默认按 `IF` 理解，并结合调用时机判断。
+3. 「不确定时默认不调用」仅适用于 `MAY`、未标注工具或条件未满足的 `IF` 工具。
+4. 同一批并行调用仅保留最小必要集合，避免为追求完备而过度调用。
+
+</tool_priority_levels>
+
 <tool_constraints>
 
-## 三、工具调用约束
+## 四、工具调用约束
 
 ### 禁止自动调用
 
@@ -97,20 +125,20 @@
 - **可视化输出**：当 Skill 输出包含多维评分、趋势数据等适合可视化的内容时，允许调用 `show_widget`
 - **PPT 生成**：当 Skill 输出涉及汇报材料且用户需要 PPT 格式时，允许调用 `fanruan-style-ppt_sys` / `pptx_sys`
 - **CRM 自动写入**：当 SKILL-09 完成跟进记录生成后，用户确认需要自动录入时，允许调用 `feishu_bitable_writer_sys` / `jdy_form_writer_sys`
-- **圆桌讨论发起**：执行 /圆桌 时，允许调用 `read` 读取客户 JSON 存档，以及调用 `roundtable` 工具发起讨论
+- **圆桌讨论发起**：执行 /圆桌 时，允许调用 `read` 读取客户 JSON 存档，以及调用 `roundtable` 工具发起讨论；默认不检索 KB-00/KB-01/KB-02，除非用户明确要求引用案例/方法论
 - **行业卡片读取**：执行行业卡片加载时，允许调用 `read` 读取对应行业卡片文件
 - **交付物写入文件**：所有 Skill 的最终交付物使用 `write` 写入 `files/deliverables/` 目录，这是交付物输出的标准方式
 - **SKILL-TRAINING 对话训练**：不调用外部工具（纯对话模式）
 
 ### 判断原则
 
-不确定时默认**不调用**，直接纯文本回答。
+不确定时默认**不调用**，直接纯文本回答；但若当前 Skill 文档已将某工具标记为 `MUST`，则按 Skill 规则执行。
 
 </tool_constraints>
 
 <best_practices>
 
-## 四、最佳实践
+## 五、最佳实践
 
 - **先读后改**：编辑文件前先 `read` 了解内容
 - **最小调用**：只使用必要的工具

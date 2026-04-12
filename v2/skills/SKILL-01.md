@@ -1,10 +1,3 @@
----
-> **执行前自动加载（由 system-prompt.md 入口协议完成）：**
-> - protocols/execution-protocol.md（检索 + JSON 存档 + 收尾协议）
-> - protocols/tool-strategy.md（工具策略 + 调用约束）
-> - files/clients/{safe_name(客户名称)}.json（若已知客户；safe-name 规则同 archive_writer）
----
-
 # [SKILL-01] 客户流失风险应对
 
 ## 触发条件
@@ -165,10 +158,6 @@
 
 > **调用原则：** 工具获取的数据须在对应分析节中直接引用，并标注数据来源（如「据企业公示数据」「据近期新闻」），不得将工具结果单独堆砌。
 
-> **⚡ 并行调用优化：** 以下工具组可同时发起，缩短响应时间：
-> · 组 A（企业画像包）：`business_get_company_detail_sys` + `company_get_company_news_sys` + `company_get_async_report_list_sys`（三者无依赖）
-> · 组 B（风险信号包）：`management_risk_get_oper_abnorm_list_sys` + `company_get_business_change_sys` + `enterprise_portrait_get_hire_list_sys`（三者无依赖）
-> · 组 C（CRM 包）：`fanfine_crm_customer_sys` + `crm_filter_query_sys`（可同时发起）
 
 ## 存档操作
 
