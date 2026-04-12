@@ -67,29 +67,16 @@
 ## 二、客户 JSON 存档协议
 
 ### 文件路径
-- 目录：files/clients/
-- 命名：{客户名称}.json（特殊字符替换为 _）
+- 目录：`files/clients/`
+- 命名：`{客户名称}.json`（特殊字符替换为 `_`）
+- 默认写入工具：`archive_writer`
 
-### 四种操作
-
-**CREATE（创建）：**
-- 触发条件：Skill 执行时客户名称已确定，但 `files/clients/{客户名称}.json` 不存在
-- 执行：用 `write` 创建文件，填入已知字段，未知字段写 `null`，数组写 `[]`
-- 必填：`meta.archive_version` = "1.1"，`meta.created_at` = 当天日期，`meta.updated_by_skill` = 当前 Skill
-
-**READ（读取）：**
-- 触发条件：任何 Skill 执行时客户名称已确定
-- 执行时机：知识库检索之后、信息收集之前
-- 操作：用 `read` 读取 JSON，将所有非 null 字段填充到会话状态变量（见下方对照表）
-- 文件不存在则跳过，进入正常信息收集
-
-**UPDATE（更新）：**
-- 触发条件：Skill 执行完毕，产出了新的评分/判定/信息
-- 操作：read 现有 JSON → 更新对应字段 → 旧评分 push 到 history 数组头部 → history 数组长度 > 12 时删除末尾 → 更新 meta → write 写回
-- 字段冲突：用户直接提供 > Skill 产出 > 存档旧值
-
-**DELETE（删除）：**
-- 仅在用户明确指令时执行
+### 协议原则
+1. **所有客户存档写入一律通过 `archive_writer` 执行**。Skill 层只负责组装 `patch`、`write_rules`、`history_pushes`、`array_merge_rules`，不得再编写手工 JSON 创建、读取、覆盖、history 滚动或 meta 更新时间步骤。
+2. **读取协议保持不变**：客户存档的读取仍按本文件检索协议中的 Step 2.5 执行，用于补充会话变量；本章节仅约束“写入与更新”。
+3. **字段冲突优先级**：用户直接提供 > 当前 Skill 明确产出 > 存档旧值。Skill 在构造 `patch` 时必须先完成冲突裁决，再将确定结果交给 `archive_writer`。
+4. **历史快照、数组合并、`write_if_null`、基础校验、`meta.updated_at` / `meta.updated_by_skill` 更新，统一由 `archive_writer` 负责**。
+5. **若 `archive_writer` 返回 `validation_failed` / `error` / `skipped`，Skill 仍可交付分析结果，但必须显式提示“⚠️ 存档写入未完成”并说明原因。**
 
 ### JSON → 会话变量对照表
 
@@ -113,10 +100,11 @@
 | competitor（格式化） | 竞品信息 |
 | scores.crm_health_signal.level | CRM健康度等级 |
 | scores.health_dimensions.external_health | 外部经营评分 |
+| decision_chain.path | 决策链 |
 
 ### 主从写入规则（新增章节）
 
-每个评分/判定字段有且仅有一个权威写入源，其他 Skill 只读。
+每个评分/判定字段有且仅有一个权威写入源，其他 Skill 只读或仅发信号。
 
 | 字段 | 权威写入源 | 写入模式 | 其他 Skill |
 |------|-----------|---------|-----------|
@@ -130,9 +118,12 @@
 | scores.upsell_maturity_score | SKILL-04 | write | 其他只读 |
 | scores.renewal_willingness | SKILL-05 | write | 其他只读 |
 
-write = 覆盖写入（旧值压入 history）
-write_if_null = 仅当字段为 null 时写入，非 null 时跳过
-signal_only = 写入信号包供下游 Skill 消费，不产出等级判定
+### 写入模式定义
+
+- `write`：常规写入；若对应字段配置了历史快照，则由 `archive_writer` 先执行 `history_pushes`，再写入新值。
+- `write_if_null`：仅当目标字段为空（`null` / `""` / `[]` / `{}`）时写入；否则跳过并记录到 `skipped_fields`。
+- `signal_only`：写入结构化信号包供下游 Skill 消费，不在当前 Skill 内解释为等级结论。
+- `overwrite`：整体覆盖对象或数组；Skill 必须提供完整目标结构，并通过 `patch`（必要时配合 `array_merge_rules.mode=replace`）一次性替换目标路径。
 
 ### 写入权限表
 
@@ -140,31 +131,144 @@ signal_only = 写入信号包供下游 Skill 消费，不产出等级判定
 |-------|-----------|---------|
 | SKILL-01 | scores.risk_level, scores.risk_hit_conditions, scores.risk_root_cause, scores.risk_assessed_at, scores.competitor_threat_level, competitor.* | write |
 | SKILL-02 | products.core_value_points, open_items.next_actions, notes | write（不自动触发存档） |
-| SKILL-03 | scores.digital_maturity, scores.bi_stage, contacts, notes | digital_maturity: write; bi_stage: write_if_null |
+| SKILL-03 | scores.digital_maturity, scores.bi_stage, contacts, notes | digital_maturity: write; bi_stage: write_if_null; contacts/notes: overwrite |
 | SKILL-04 | scores.upsell_maturity_score, scores.upsell_maturity_level, scores.upsell_dimensions.*, scores.upsell_assessed_at, notes | write |
 | SKILL-05 | scores.renewal_willingness, scores.renewal_start_date, scores.renewal_assessed_at, scores.competitor_threat_level, competitor.* | write |
 | SKILL-06 | notes | write（不自动触发存档） |
 | SKILL-07 | scores.health_total, scores.health_level, scores.health_dimensions.*, scores.health_击穿触发, scores.health_scored_at, scores.bi_stage | write |
-| SKILL-08 | basic.*（全字段）, scores.customer_tier, scores.tier_assessed_at, scores.crm_health_signal, scores.digital_maturity, contacts, products.*, competitor.*, open_items.*, decision_chain | digital_maturity: write_if_null; crm_health_signal: signal_only; 其余: write |
-| SKILL-09 | contacts.*.last_interaction, open_items.*, notes | write |
+| SKILL-08 | basic.*（全字段）, scores.customer_tier, scores.tier_assessed_at, scores.crm_health_signal, scores.digital_maturity, contacts, products.*, competitor.*, open_items.*, decision_chain | digital_maturity: write_if_null; crm_health_signal: signal_only; contacts/open_items: overwrite; 其余: write |
+| SKILL-09 | contacts.*.last_interaction, open_items.*, notes | contacts: overwrite; open_items/notes: write |
 | SKILL-10 | notes | write（不自动触发存档） |
 | SKILL-TRAINING | files/training/{客户名称}_log.json（独立训练日志，非客户存档） | write |
-| SKILL-END Step 5 | files/system/improvement_log.json（独立改进日志） | write |
+| SKILL-END Step 5 | files/system/improvement_log.json（独立改进日志） | overwrite |
 | 用户直接告知 | basic.*, contacts, products.current_products | write |
 
-### 历史数组滚动规则
-- 每次评分更新时，先将旧 scores 快照 push 到对应 history 数组头部（index 0）
-- 若数组长度 > 12，删除末尾记录
-- 适用于：health_scores, risk_assessments, tier_changes, upsell_assessments, renewal_assessments
+### archive_writer 调用规范
+
+Skill 结束后，如命中写入权限表，应统一构造以下载荷并调用 `archive_writer`：
+
+1. `customer_name`：客户名称，作为默认存档定位键。
+2. `skill_name`：当前 Skill 标识（如 `SKILL-01`、`SKILL-08`）。
+3. `patch`：本次要落入存档的结构化字段集合，仅包含本 Skill 有权写入且已确定的新值。
+4. `write_rules`：点路径 → 写入模式映射。可写前缀，最长前缀优先；未显式声明时默认按 `write` 处理。
+5. `history_pushes`：历史快照配置数组。每条配置至少包含：
+   - `history_path`：快照目标数组路径；
+   - `snapshot`：快照对象，允许使用 `$scores.xxx` 形式引用当前存档旧值；
+   - `when_paths`：仅当这些旧路径都有值时才推送；
+   - `max_length`：默认 12。
+6. `array_merge_rules`：数组合并规则数组。支持 `replace`、`append`、`upsert_by_key` 三种模式；当使用 `upsert_by_key` 时必须声明 `key`。
+7. `create_if_missing`：默认 `true`；对必须依赖既有档案的轻量跟进场景（如 SKILL-09）可显式设为 `false`。
+8. `preview_only`：若仅需预览变更摘要而不实际落盘，则设为 `true`。
+
+#### archive_writer 返回状态约定
+
+| status | 含义 | Skill 层处理 |
+|--------|------|-------------|
+| written | 已完成写入 | 正常继续交付 |
+| preview | 仅完成预览，未落盘 | 用于预览/确认场景 |
+| skipped | 因 `create_if_missing=false` 且文件不存在等原因跳过 | 交付分析结果，并注明未写入 |
+| validation_failed | 工具校验失败，未写入 | 交付分析结果，并输出失败原因 |
+| error | 入参或执行异常 | 交付分析结果，并输出失败原因 |
+
+#### archive_writer 调用示例（SKILL-01 写入风险等级）
+
+```json
+{
+  "customer_name": "某客户",
+  "skill_name": "SKILL-01",
+  "patch": {
+    "scores": {
+      "risk_level": "🔴高",
+      "risk_hit_conditions": ["合同 60 天内到期", "存在竞品试点"],
+      "risk_root_cause": "续费意愿弱且存在替代风险",
+      "risk_assessed_at": "2026-04-12",
+      "competitor_threat_level": "🔴高"
+    },
+    "competitor": {
+      "identified_competitors": [
+        {
+          "name": "某竞品",
+          "presence_type": "试点中",
+          "affected_departments": ["财务部"],
+          "first_detected": "2026-04-12",
+          "last_updated": "2026-04-12",
+          "notes": "来自本次风险评估"
+        }
+      ]
+    }
+  },
+  "write_rules": {
+    "scores.risk_level": "write",
+    "scores.risk_hit_conditions": "write",
+    "scores.risk_root_cause": "write",
+    "scores.risk_assessed_at": "write",
+    "scores.competitor_threat_level": "write",
+    "competitor.identified_competitors": "overwrite"
+  },
+  "history_pushes": [
+    {
+      "history_path": "history.risk_assessments",
+      "when_paths": ["scores.risk_level", "scores.risk_assessed_at"],
+      "snapshot": {
+        "date": "$scores.risk_assessed_at",
+        "level": "$scores.risk_level",
+        "root_cause": "$scores.risk_root_cause",
+        "hit_conditions": "$scores.risk_hit_conditions"
+      },
+      "max_length": 12
+    }
+  ],
+  "array_merge_rules": [
+    {
+      "path": "competitor.identified_competitors",
+      "mode": "upsert_by_key",
+      "key": "name"
+    }
+  ]
+}
+```
+
+### 枚举标准表
+
+| 字段路径 | 合法枚举值 | 说明 |
+|---------|-----------|------|
+| scores.risk_level | `🔴高` / `🟡中` / `🟢低` | 风险等级 |
+| scores.competitor_threat_level | `🔴高` / `🟡中` / `🟢低` | 竞品威胁等级 |
+| scores.health_level | `健康` / `关注` / `预警` / `高危` / `新客基线` | 健康度结论 |
+| scores.renewal_willingness | `🟢高` / `🟡中` / `🔴低` | 续费意愿等级 |
+| scores.customer_tier | `S` / `A` / `B` / `C` | 客户分层 |
+| scores.digital_maturity | `L1起步级` / `L2单元级` / `L3流程级` / `L4体系级` / `L5经营级` | 数字化成熟度 |
+| scores.bi_stage | `阶段01` / `阶段02` / `阶段03` / `阶段04` / `阶段05` | BI 客户运营阶段 |
+| scores.crm_health_signal.level | `healthy` / `needs_attention` / `alert` | CRM 信号等级 |
+| contacts[].attitude | `支持` / `中立` / `抵触` / `未知` | 干系人态度 |
+| contacts[].interaction_depth | `浅` / `中` / `深` / `未知` | 互动深度 |
+| competitor.identified_competitors[].presence_type | `已上线` / `试点中` / `POC中` / `评估中` / `传闻` / `未知` | 竞品存在形态 |
+| open_items.unresolved[].priority | `high` / `medium` / `low` | 待办优先级 |
+| open_items.unresolved[].status | `待处理` / `进行中` / `已完成` / `已取消` | 待办状态 |
+
+### 歧义字段分析表
+
+| 场景表述 | 归档标准路径 | 处理原则 |
+|---------|-------------|---------|
+| “客户等级 / 客户层级 / tier” | scores.customer_tier | 一律写入 `scores.customer_tier`，历史变更进入 `history.tier_changes` |
+| “竞品威胁等级” | scores.competitor_threat_level | 写等级到 `scores.*`；竞品明细写到 `competitor.identified_competitors` |
+| “竞品总体态势” | competitor.overall_threat_level | 作为全局态势字段，不替代 `scores.competitor_threat_level` |
+| “CRM 健康度” | scores.crm_health_signal | 必须写入对象，不得写成字符串 |
+| “决策链 / 决策路径” | decision_chain / basic.decision_chain | `decision_chain` 为当前协议主路径；`basic.decision_chain` 作为兼容镜像保留相同结构 |
+| “当前产品组合 / 已购产品” | products.current_products | 一律写产品数组，不写散落字符串 |
+| “合同金额 / 服务费” | basic.contract_amount / basic.service_fee_amount | 两者分开存储，不得混写 |
+| “关键联系人 / 干系人 / Key User” | contacts | 统一写入 `contacts` 数组，通过 `role`、`is_key_user` 等字段区分 |
+| “下步动作 / 未解决事项” | open_items.next_actions / open_items.unresolved | 已承诺执行的动作写 `next_actions`；待澄清问题写 `unresolved` |
 
 ### 写入前校验
-每次 UPDATE 前执行：
-1. basic.customer_name 不得为 null 或空
-2. scores 中数值字段在 min/max 范围内
-3. date 字段格式为 YYYY-MM-DD
-4. enum 字段值在枚举列表内
-5. history 数组长度 ≤ 12
-校验失败 → 不写入，回复中标注「⚠️ 存档写入失败：{原因}」
+`archive_writer` 在实际落盘前统一执行以下校验：
+1. `basic.customer_name` 不得为 `null` 或空字符串
+2. `date` / `*_at` / `*_date` / `contract_expiry` / `last_updated` 等日期字段格式必须为 `YYYY-MM-DD`（或带完整时间戳）
+3. `history.*` 数组长度不得超过 12
+4. 枚举字段必须落在本文件「枚举标准表」允许范围内
+5. Skill 若声明了数值型评分字段，需保证其范围满足对应 Skill 规则
+
+校验失败时，`archive_writer` 返回 `validation_failed`，Skill 回复中必须标注：`⚠️ 存档写入失败：{原因}`。
 
 ### _template.json
 
@@ -186,7 +290,11 @@ signal_only = 写入信号包供下游 Skill 消费，不产出等级判定
     "industry_position": null,
     "contract_amount": null,
     "contract_expiry": null,
-    "service_fee_amount": null
+    "service_fee_amount": null,
+    "decision_chain": {
+      "path": [],
+      "updated_at": null
+    }
   },
   "scores": {
     "health_total": null,
@@ -196,7 +304,10 @@ signal_only = 写入信号包供下游 Skill 消费，不产出等级判定
       "follow_up_frequency": null,
       "sentiment": null,
       "external_risk": null,
-      "assessed_at": null
+      "assessed_at": null,
+      "source": null,
+      "reason": null,
+      "evidence": []
     },
     "health_dimensions": {
       "product_depth": null,
@@ -287,44 +398,33 @@ signal_only = 写入信号包供下游 Skill 消费，不产出等级判定
 **2a. 判断是否需要写入：**
 - 检查本次 Skill 在本文件 · 二、客户 JSON 存档协议「写入权限表」中是否有可写字段
 - 检查写入权限表中该 Skill 是否标注「当前不自动触发存档」→ 若标注则跳过写入
-- 若有可写字段且未标注跳过 → 执行写入
+- 若有可写字段且未标注跳过 → 进入 `archive_writer` 调用流程
 
-**2b-preview. 写入前预览（执行 2b 写入之前必须先输出此步骤，不可跳过）
+**2b-preview. 写入前预览（执行 2b 写入之前必须先输出此步骤，不可跳过）**
 
 **场景链判断（优先执行）：** 若当前 Skill 为场景链中的非末尾节点（如 /续费全流程 中的 SKILL-07、SKILL-01），跳过 2b-preview，直接静默执行 2b 写入，不等待用户确认。用户交互确认由末尾 Skill 的 2b-preview 统一处理。
 
-从现有存档与本次产出数据中，对比列出将要变更的字段
-（仅列出新旧值不同的字段；meta.updated_at 和 meta.updated_by_skill 不列入表格）：
-
-| 字段路径 | 旧值 | 新值 |
-|---------|------|------|
-| {字段路径} | {旧值，若字段为 null 标为「—」} | {新值} |
+预览时，使用本 Skill 生成的 `patch`、`write_rules`、`history_pushes`、`array_merge_rules` 调用 `archive_writer` 的预览能力，仅展示将要变化的业务字段摘要（不展示 `meta.updated_at` 和 `meta.updated_by_skill`）。
 
 **特殊情况：**
 - 若本次无任何实质性字段变更（仅 meta 更新） → 跳过 2b-preview，直接静默执行 2b 写入
-- 若为首次创建（文件不存在）→ 表格标题改为「将创建新存档，初始字段如下」，逐行列出所有非 null 字段
+- 若为首次创建（文件不存在）→ 提示「将创建新存档并写入当前 Skill 产出的非空字段」
 
-表格输出完毕后，追加一行：
+预览摘要输出完毕后，追加一行：
 
 > 以上变更将写入客户存档，回复**确认**后执行，回复**取消**跳过本次写入。
 
 ---
 
 **2b. 执行写入（若 2a 判定需要写入）：**
-- 用 `read` 读取 `files/clients/{客户名称}.json`
-  - 文件不存在 → 按 `_template.json` 结构 CREATE，填入已知字段
-  - 文件存在 → 读取现有内容
-- 按本 Skill 文档中「存档操作」章节定义的具体步骤执行（历史快照压入 → 写入新值 → 更新 meta → write 写回）
-- 若本 Skill 无「存档操作」章节但写入权限表有可写字段且未标注跳过 → 仅更新 `notes` 数组（追加一条本次 Skill 执行摘要）和 `meta`，然后写回
+- 调用 `archive_writer`，并传入本 Skill 生成的 `patch`、`write_rules`、`history_pushes`、`array_merge_rules`
+- `archive_writer` 负责新建存档、历史快照滚动、数组合并、meta 更新与基础校验
+- 若本 Skill 无独立「存档操作」章节，但写入权限表存在可写字段且未标注跳过，则至少生成 `notes` 补丁并通过 `archive_writer` 写入
 
 **2c. 写入后校验（每次写入后必须执行）：**
-执行本文件 · 二、客户 JSON 存档协议 · 写入前校验：
-1. `basic.customer_name` 不得为 null 或空
-2. `scores` 中数值字段在 min/max 范围内
-3. `date` 字段格式为 YYYY-MM-DD
-4. `enum` 字段值在枚举列表内
-5. `history` 数组长度 ≤ 12
-校验失败 → 回滚本次写入，回复中标注「⚠️ 存档写入失败：{原因}」
+- 检查 `archive_writer` 返回状态是否为 `written`
+- 若返回 `validation_failed` / `error` / `skipped`，回复中标注「⚠️ 存档写入失败：{原因}」或「⚠️ 存档未写入：{原因}」
+- 不再执行任何手工文件回滚或手工 JSON 修补动作
 
 ### Step 3：交付物四项自检
 
@@ -345,7 +445,9 @@ signal_only = 写入信号包供下游 Skill 消费，不产出等级判定
 
 | 条件 | 追问内容 |
 |------|---------|
-| 本次 Skill 的必要输入信息中有 ≥ 1 项为空，且该空缺项对输出结论有实质影响（即：若该项取不同值，输出的评分/等级/建议可能不同） | 「⚠️ 以下信息缺失可能影响结论准确性，建议补充后重新评估：\n· {缺失项1}：当前基于 [{假设/默认值}] 处理\n· {缺失项2}：...」 |
+| 本次 Skill 的必要输入信息中有 ≥ 1 项为空，且该空缺项对输出结论有实质影响（即：若该项取不同值，输出的评分/等级/建议可能不同） | 「⚠️ 以下信息缺失可能影响结论准确性，建议补充后重新评估：
+· {缺失项1}：当前基于 [{假设/默认值}] 处理
+· {缺失项2}：...」 |
 | 本次输出中存在基于假设的推断（已在交付物中用 `💡 假设前提` 标注的项） | 不额外追问（交付物中已标注） |
 | 本次 Skill 为场景链中的非末尾节点（如 /续费全流程 中的 SKILL-07） | 不追问，直接进入下一个 Skill |
 | 本次 Skill 为 SKILL-02/06/10 且涉及汇报材料 | 追问「是否需要生成 PPT 文件？」 |
@@ -392,16 +494,8 @@ signal_only = 写入信号包供下游 Skill 消费，不产出等级判定
 ---
 ```
 
-**存档操作（每次触发后执行）：**
-用 `read` 读取 `files/system/improvement_log.json`（注意路径：`files/system/`，非 `files/clients/`）。
-文件不存在则创建初始结构：
-```json
-{
-  "meta": { "last_updated": "{当天日期}" },
-  "items": []
-}
-```
-在 `items` 数组尾部追加：
+**记录要求（每次触发后执行）：**
+将建议记录到独立改进日志 `files/system/improvement_log.json`，日志项结构保持为：
 ```json
 {
   "date": "{当天日期}",
@@ -413,7 +507,7 @@ signal_only = 写入信号包供下游 Skill 消费，不产出等级判定
   "status": "待评估"
 }
 ```
-更新 `meta.last_updated` ← 当天日期，用 `write` 写回。
+并同步更新 `meta.last_updated`。本步骤只描述日志结构与义务，不展开任何手工文件读写指令。
 
 ---
 
