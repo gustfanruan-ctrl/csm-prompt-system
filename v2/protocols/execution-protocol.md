@@ -62,6 +62,7 @@
 5. **[KB-01] 按需引用**：在撰写案例、做价值汇报、引用行业数据/指标体系/ROI 框架、讨论数字化转型趋势时，从 [KB-01] 检索；日常客户运营策略仍以 [KB-00] 为主
 6. **KMS 补充优先**：当 [KB-00]/[KB-01] 中的数据可能过时或不够深入时，优先通过 `kms_reader_sys` 检索帆软 KMS 中的最新内容作为补充
 7. **[KB-02] 行业卡片精准匹配**：当客户行业已明确时，优先从 [KB-02] 检索对应细分行业卡片（路径：`files/CSM行业卡片库/CSM行业卡片库/{板块名}/{行业名}行业卡片.txt`）。卡片提供的行业痛点、指标、场景、竞品、决策者画像直接注入 Skill 输出，优先级高于 KB-01 的通用行业框架。若客户行业无对应卡片，回退到 KB-01
+8. **SKILL-08 CRM 文件预处理强制规则**：当当前 Skill = `SKILL-08` 且用户上传 CRM Excel/CSV 时，必须先调用 `crm_excel_preprocessor` 获取最近 24 个月的清洗结果，再进入分析模块；不得直接用通用文档读取结果驱动八大分析模块。
 
 </retrieval_protocol>
 
@@ -106,21 +107,21 @@
 | scores.health_dimensions.external_health | 外部经营评分 |
 | decision_chain.path | 决策链 |
 
-### 主从写入规则（新增章节）
+### 权限矩阵（唯一真源）
 
-每个评分/判定字段有且仅有一个权威写入源，其他 Skill 只读或仅发信号。
+所有 Skill 的**写入权限、消费限制、存档触发策略、交付物触发策略**统一以 `shared/skill-permission-matrix.json` 为唯一真源（SSOT）。
 
-| 字段 | 权威写入源 | 写入模式 | 其他 Skill |
-|------|-----------|---------|-----------|
-| scores.health_total + scores.health_level | SKILL-07 | write | 01/05/08 只读 |
-| scores.crm_health_signal | SKILL-08 | signal_only | SKILL-07 消费此信号作为评分输入 |
-| scores.risk_level | SKILL-01 | write | 05/07 只读 |
-| scores.competitor_threat_level | SKILL-01, SKILL-05 | write | 08 只读（08 写入 competitor.overall_threat_level） |
-| scores.digital_maturity | SKILL-03（首次）/ SKILL-07（更新） | write | SKILL-08: write_if_null |
-| scores.bi_stage | SKILL-07 | write | SKILL-03: write_if_null |
-| scores.customer_tier | SKILL-08 | write | 其他只读 |
-| scores.upsell_maturity_score | SKILL-04 | write | 其他只读 |
-| scores.renewal_willingness | SKILL-05 | write | 其他只读 |
+执行约束：
+1. 只要问题属于“某个 Skill 能否读/写什么、是否允许落盘、是否允许消费某指标组、是否允许读取既有 HTML”，一律先查权限矩阵。
+2. 若 Skill 文档、`system-prompt.md`、本协议与权限矩阵在“权限问题”上冲突，以权限矩阵为准。
+3. 本协议只负责**执行流程**；`protocols/metric-governance.md` 只负责**指标组优先级 / TTL / 独占写入裁决**；权限矩阵只负责**谁能做什么**。三者职责不得混写。
+4. 后续迁移到数据库时，`shared/skill-permission-matrix.json` 视为当前离线种子文件，库表应保持字段语义一致。
+
+### 主从写入规则
+
+“谁是权威写入源”不再在本文件维护表格，而是按两层规则共同裁决：
+- **权限层**：先查 `shared/skill-permission-matrix.json`，确认当前 Skill 是否允许写该路径 / 该指标组，以及采用何种 `write_mode`。
+- **治理层**：再查 `protocols/metric-governance.md`，确认是否命中优先级拦截、TTL 过期确认、独占写入（如 `overall_health` 仅 `SKILL-SYNTHESIS` 可写）。
 
 ### 写入模式定义
 
@@ -129,30 +130,9 @@
 - `signal_only`：写入结构化信号包供下游 Skill 消费，不在当前 Skill 内解释为等级结论。
 - `overwrite`：整体覆盖对象或数组；Skill 必须提供完整目标结构，并通过 `patch`（必要时配合 `array_merge_rules.mode=replace`）一次性替换目标路径。
 
-### 写入权限表
-
-| Skill | 可写入字段 | 写入模式 |
-|-------|-----------|---------|
-| SKILL-01 | scores.risk_level, scores.risk_hit_conditions, scores.risk_root_cause, scores.risk_assessed_at, scores.competitor_threat_level, competitor.* | write |
-| SKILL-02 | products.core_value_points, open_items.next_actions, notes | write（不自动触发存档） |
-| SKILL-03 | scores.digital_maturity, scores.bi_stage, contacts, notes | digital_maturity: write; bi_stage: write_if_null; contacts/notes: overwrite |
-| SKILL-04 | scores.upsell_maturity_score, scores.upsell_maturity_level, scores.upsell_dimensions.*, scores.upsell_assessed_at, notes | write |
-| SKILL-05 | scores.renewal_willingness, scores.renewal_start_date, scores.renewal_assessed_at, scores.competitor_threat_level, competitor.* | write |
-| SKILL-06 | notes | write（不自动触发存档） |
-| SKILL-07 | scores.health_total, scores.health_level, scores.health_dimensions.*, scores.health_击穿触发, scores.health_scored_at, scores.bi_stage, scores.digital_maturity | health/bi_stage: write; digital_maturity: write |
-| SKILL-08 | basic.*（全字段）, scores.customer_tier, scores.tier_assessed_at, scores.crm_health_signal, scores.digital_maturity, contacts, products.*, competitor.*, open_items.*, decision_chain | digital_maturity: write_if_null; crm_health_signal: signal_only; contacts/open_items: overwrite; 其余: write |
-| SKILL-09 | contacts.*.last_interaction, open_items.*, notes | contacts: overwrite; open_items/notes: write |
-| SKILL-10 | notes | write（不自动触发存档） |
-| SKILL-PREVISIT | 不写入客户 JSON（纯消费：只读取会话变量、客户 JSON 存档；可选展示 `files/deliverables/` 下已有客户档案 HTML） | — |
-| SKILL-TODAY | 不写入客户 JSON（纯消费：只读取会话变量、`files/clients/*.json` 客户存档并生成今日优先跟进建议） | — |
-| SKILL-SYNTHESIS | scores.overall_health_index, scores.overall_health_level, scores.overall_health_breakdown, scores.overall_health_coverage, scores.overall_health_assessed_at | write |
-| SKILL-TRAINING | files/training/{safe_name(客户名称或训练主题)}_log.json（独立训练日志，非客户存档） | write |
-| SKILL-END Step 5 | files/system/improvement_log.json（独立改进日志） | overwrite |
-| 用户直接告知 | basic.*, contacts, products.current_products | write |
-
 ### archive_writer 调用规范
 
-Skill 结束后，如命中写入权限表，应统一构造以下载荷并调用 `archive_writer`：
+Skill 结束后，如命中权限矩阵且 `archive_trigger_policy` 允许写入，应统一构造以下载荷并调用 `archive_writer`：
 
 1. `customer_name`：客户名称，作为默认存档定位键。
 2. `skill_name`：当前 Skill 标识（如 `SKILL-01`、`SKILL-08`）。
@@ -439,9 +419,10 @@ archive_writer 调用示例（SKILL-01 写入风险等级）
 ### Step 2：JSON 存档写入
 
 **2a. 判断是否需要写入：**
-- 检查本次 Skill 在本文件 · 二、客户 JSON 存档协议「写入权限表」中是否有可写字段
-- 检查写入权限表中该 Skill 是否标注「当前不自动触发存档」→ 若标注则跳过写入
-- 若有可写字段且未标注跳过 → 进入 `archive_writer` 调用流程
+- 读取 `shared/skill-permission-matrix.json` 中当前 Skill 对应行
+- 若 `can_call_archive_writer=false` 或 `archive_trigger_policy=disabled` → 跳过写入
+- 若 `archive_trigger_policy=manual_only` → 默认跳过自动写入，除非当前 Skill 文档显式要求本轮落盘或用户明确确认
+- 若存在 `allowed_archive_paths` 且 `archive_trigger_policy=required` → 进入 `archive_writer` 调用流程
 
 **2b-preview. 写入前预览（执行 2b 写入之前必须先输出此步骤，不可跳过）**
 
@@ -462,7 +443,7 @@ archive_writer 调用示例（SKILL-01 写入风险等级）
 **2b. 执行写入（若 2a 判定需要写入）：**
 - 调用 `archive_writer`，并传入本 Skill 生成的 `patch`、`write_rules`、`history_pushes`、`array_merge_rules`
 - `archive_writer` 负责新建存档、历史快照滚动、数组合并、meta 更新与基础校验
-- 若本 Skill 无独立「存档操作」章节，但写入权限表存在可写字段且未标注跳过，则至少生成 `notes` 补丁并通过 `archive_writer` 写入
+- 若本 Skill 无独立「存档操作」章节，但权限矩阵允许写入且策略为 `required`，则至少生成一个合规补丁（通常为 `notes` 或该 Skill 主输出字段）并通过 `archive_writer` 写入；不得写出权限矩阵未授权路径
 
 **2c. 写入后校验（每次写入后必须执行）：**
 - 检查 `archive_writer` 返回状态是否为 `written`

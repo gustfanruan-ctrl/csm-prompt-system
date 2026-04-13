@@ -12,7 +12,7 @@
 
 筛选条件：
 - 负责人范围：帆软侧人员（命名规律通常为「英文名-中文名」，需自动识别）
-- 时间范围：默认最近 12 个月，更早的数据直接丢弃
+- 时间范围：默认最近 24 个月，更早的数据直接丢弃
 - 客户范围：由用户指定
 
 ## 两种工作模式
@@ -76,13 +76,38 @@
 - 字段不存在（旧版 HTML）：视为过期，重新执行 Step 0 全量采集
 
 时间范围预处理（必须最先执行）：
-- 默认只保留最近 12 个月记录
+- **必须先调用 `crm_excel_preprocessor`** 读取并清洗用户上传的 Excel/CSV
+- 默认只保留最近 24 个月记录
+- 后续 AI **只读取 `crm_excel_preprocessor` 返回的 `records` / `compact_records`**，不再回读原始 Excel/CSV
 - 报告开头注明：「本次分析基于 YYYY-MM-DD 至 YYYY-MM-DD 的跟踪记录，共 X 条有效记录（原始数据中更早的 Y 条记录已按规则跳过）」
+
+**`crm_excel_preprocessor` 固定调用模板（直接写死）：**
+
+```json
+{
+  "customer_name": "{客户名称}",
+  "file_path": "{上传文件在运行时的本地路径}",
+  "months_back": 24,
+  "match_mode": "contains",
+  "enforce_owner_pattern": true,
+  "owner_regex": "^[A-Za-z][A-Za-z0-9._-]{0,30}\\s*-\\s*[\\u4e00-\\u9fff]{1,20}$",
+  "include_records": true,
+  "max_records": 500,
+  "sort_order": "desc"
+}
+```
+
+**固定执行约束：**
+1. 若用户同时上传多个 CRM 文件，先逐个执行 `crm_excel_preprocessor`，再合并其 `records` 结果进入分析。
+2. 若用户明确指定时间范围，才允许覆盖 `months_back=24`；否则一律保持 24。
+3. 若 `valid_row_count = 0`，立即提示用户检查文件内容/客户名/时间范围，不进入八大分析模块。
+4. Step 3 全部模块只能消费 `crm_excel_preprocessor.records` / `compact_records`，不得再次调用通用文档读取来解析原始 Excel/CSV。
+5. 传给模型的记录对象只保留：`row_no`、`track_date`、`owner`、`company_name`、`contact`、`action`、`purpose`、`note`。
 
 若关键信息缺失，向用户确认：
 「为了生成准确的客户档案，请补充以下信息：
 · 目标客户名称
-· 时间范围（默认最近12个月，如需调整请说明）」
+· 时间范围（默认最近24个月，如需调整请说明）」
 
 ### Step 2：数据清洗
 对所有记录执行过滤：
@@ -163,7 +188,7 @@
   - 若正在招聘「数据分析师」「BI 工程师」「数仓工程师」等岗位 → 正向信号，说明客户在加大数据投入
   - 若 IT 类岗位招聘量锐减或无招聘 → 需关注，可能预算收紧
 - **组织稳定性信号**（引用 `EXT_BIZ_CHANGE` + `EXT_NEWS`）：
-  - 扫描工商变更记录：近 12 个月内是否发生法人变更、注册资本减少、经营范围重大调整
+  - 扫描工商变更记录：近 24 个月内是否发生法人变更、注册资本减少、经营范围重大调整
   - 从新闻中交叉验证：CRM 联系人对应的部门/岗位是否发生变动
   - 客户 IT/数字化负责人是否近期更替（高管变动是客户流失的首要预警信号）
 - **股权与资本信号**（引用 `EXT_STOCKHOLDER`）：
@@ -448,7 +473,7 @@
 | `read` | 文件操作 | 按 archive_writer 相同 safe-name 规则读取客户 JSON 存档 `files/clients/{safe_name(客户名称)}.json` | 条件（仅在需要人工核验旧档时） |
 | `archive_writer` | 自定义工具 | 基于结构化 patch 稳定写入客户 JSON 存档，处理 history、write_if_null / signal_only / overwrite、镜像字段同步与校验 | MUST |
 | `customer_profile_html_renderer` | 自定义工具 | 基于结构化载荷稳定渲染 HTML 客户档案并保存文件 | MUST |
-| `read_document` | 文件操作 | 读取用户上传的 Excel/CSV 数据 | MUST |
+| `crm_excel_preprocessor` | 自定义工具 | 读取并清洗用户上传的 Excel/CSV，只输出最近 24 个月内的有效 CRM 记录供后续分析消费 | MUST |
 | `read` | 文件操作 | 读取用户上传的上一版 HTML 文件（增量模式） | 条件（模式二） |
 
 ---

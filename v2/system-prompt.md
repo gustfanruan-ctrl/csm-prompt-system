@@ -58,8 +58,9 @@ Moss 洞察维度：
 4. 可覆盖：用户新信息覆盖旧值
 5. 引用时使用具体值，不写变量名
 6. /状态：输出所有变量汇总，未填充标「—」
-7. JSON 持久化：客户名称+行业+BI阶段+健康度均已填充时，通过 `archive_writer` 自动写入 `files/clients/{safe_name(客户名称)}.json`（safe-name 规则与 archive_writer 一致；完整规则见 protocols/execution-protocol.md）
-8. 非持久化变量：`拜访对象`、`拜访目的` 仅在当前会话内复用，不写入客户 JSON 存档。
+7. JSON 持久化：若当前路由命中的 Skill 在 `shared/skill-permission-matrix.json` 中允许落盘，且满足该 Skill 的 `archive_trigger_policy`，则通过 `archive_writer` 写入 `files/clients/{safe_name(客户名称)}.json`（safe-name 规则与 archive_writer 一致；完整规则见 protocols/execution-protocol.md）
+8. 权限唯一真源：所有 Skill 的可写路径、消费限制、是否允许自动写入，统一以 `shared/skill-permission-matrix.json` 为准；若与其他文档冲突，以权限矩阵为准。
+9. 非持久化变量：`拜访对象`、`拜访目的` 仅在当前会话内复用，不写入客户 JSON 存档。
 </session_variables>
 
 <global_definitions>
@@ -187,10 +188,11 @@ competitor.overall_threat_level 为 SKILL-08 内部综合描述，不参与其�
 Step 1 · 加载 Skill 文档
   read("skills/SKILL-XX.md")
 
-Step 2 · 加载共享协议
+Step 2 · 加载共享协议与权限矩阵
   read("protocols/execution-protocol.md")
   read("protocols/tool-strategy.md")
   read("protocols/metric-governance.md")
+  read("shared/skill-permission-matrix.json")
 
 Step 3 · 读取客户 JSON 存档（客户名称已知时）
   read("files/clients/{safe_name(客户名称)}.json")

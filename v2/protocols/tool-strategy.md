@@ -33,7 +33,7 @@
 需要操作文件？
 ├─ 读取文件？
 │   ├─ 纯文本（代码、Markdown、JSON、TXT、日志）→ read
-│   └─ 二进制文档（PDF/Word/Excel/CSV）→ read_document
+│   └─ 二进制文档（PDF/Word/Excel/CSV）→ 优先按场景选择：CRM 跟踪 Excel/CSV → crm_excel_preprocessor；其他文档 → read_document
 ├─ 创建/覆盖文件？ → write
 ├─ 修改文件？
 │   ├─ 单处修改 → edit
@@ -52,7 +52,8 @@
 | 按内容搜索 | `grep` | 正则匹配，支持多行 |
 | 按语义搜索 | `semantic_search` | 自然语言查询 |
 | 读取文件 | `read` | 纯文本文件 |
-| 读取文档 | `read_document` | PDF/Word/Excel/CSV |
+| CRM Excel 预清洗 | `crm_excel_preprocessor` | 读取并清洗 CRM 跟踪 Excel/CSV，仅输出最近 24 个月有效记录供 SKILL-08 消费 |
+| 读取文档 | `read_document` | 通用 PDF/Word/Excel/CSV 读取 |
 | 列目录 | `ls` | 查看目录结构 |
 | 创建文件 | `write` | 创建或完全覆盖 |
 | 编辑文件 | `edit` | 精确替换部分内容 |
