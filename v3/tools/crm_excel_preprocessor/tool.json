@@ -1,0 +1,70 @@
+{
+  "name": "crm_excel_preprocessor",
+  "description": "Read CRM Excel/CSV files, normalize headers, keep only records within the recent time window, drop known invalid/noise rows, and return compact structured records for SKILL-08 analysis.",
+  "display_name": "CRM Excel 预清洗器",
+  "description_zh": "读取 CRM Excel/CSV，完成表头映射、时间窗口过滤、负责人/客户筛选和无效记录清洗，输出供 SKILL-08 直接消费的结构化记录。",
+  "timeout": 90,
+  "retry": 0,
+  "max_result_size": 22000,
+  "params": {
+    "customer_name": {
+      "type": "string",
+      "description": "Target customer name used to filter CRM rows. Leave empty only when you explicitly want cross-customer preprocessing."
+    },
+    "file_path": {
+      "type": "string",
+      "description": "Optional local file path of the uploaded Excel/CSV file in the tool runtime.",
+      "default": ""
+    },
+    "file_url": {
+      "type": "string",
+      "description": "Optional downloadable URL of the Excel/CSV file. Use when local file path is unavailable.",
+      "default": ""
+    },
+    "raw_rows": {
+      "type": "array",
+      "description": "Optional pre-read raw row objects. When provided, the tool skips file loading and only performs normalization/cleaning.",
+      "default": []
+    },
+    "sheet_name": {
+      "type": "string",
+      "description": "Optional worksheet name for Excel files. If empty, the first sheet is used.",
+      "default": ""
+    },
+    "months_back": {
+      "type": "number",
+      "description": "Rolling time window in months. Default is 24 for SKILL-08 after pre-cleaning.",
+      "default": 24
+    },
+    "match_mode": {
+      "type": "string",
+      "description": "Customer name matching mode: contains or exact.",
+      "default": "contains"
+    },
+    "enforce_owner_pattern": {
+      "type": "boolean",
+      "description": "Whether to keep only FanRuan-side owner names matching the default 英文名-中文名 pattern.",
+      "default": true
+    },
+    "owner_regex": {
+      "type": "string",
+      "description": "Optional override of the owner identification regex.",
+      "default": "^[A-Za-z][A-Za-z0-9._-]{0,30}\\s*-\\s*[\\u4e00-\\u9fff]{1,20}$"
+    },
+    "include_records": {
+      "type": "boolean",
+      "description": "Whether to include cleaned record arrays in the result.",
+      "default": true
+    },
+    "max_records": {
+      "type": "number",
+      "description": "Maximum cleaned records returned to the model. Use to protect context length when the valid set is still large.",
+      "default": 500
+    },
+    "sort_order": {
+      "type": "string",
+      "description": "Sort order of returned records: desc (latest first) or asc.",
+      "default": "desc"
+    }
+  }
+}

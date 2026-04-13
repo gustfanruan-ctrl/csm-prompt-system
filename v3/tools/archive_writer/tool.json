@@ -1,0 +1,64 @@
+{
+  "name": "archive_writer",
+  "description": "Safely resolve archive paths, create/upgrade customer archive JSON files (v1.2), validate structures/enums/numeric ranges, merge patches, rotate history, enforce metric governance (priority arbitration, TTL expiry, stale confirmation), and write results with deterministic behavior.",
+  "display_name": "客户存档写入器",
+  "description_zh": "按统一 safe-name 规则定位客户 JSON 存档，创建/升级至 1.2 版本，执行结构化 merge、history 滚动、write_if_null / signal_only / overwrite、decision_chain 镜像同步、数值/枚举/结构校验，新增指标治理层（优先级裁决、TTL 过期判断、过期确认流程），并返回变更摘要。",
+  "timeout": 90,
+  "retry": 0,
+  "max_result_size": 16000,
+  "params": {
+    "customer_name": {
+      "type": "string",
+      "description": "Customer name used to resolve the default path files/clients/{safe_name(customer_name)}.json when file_path is not provided."
+    },
+    "skill_name": {
+      "type": "string",
+      "description": "Skill name written to meta.updated_by_skill, such as SKILL-01 or SKILL-08."
+    },
+    "patch": {
+      "type": "object",
+      "description": "Nested archive patch object to merge into the current archive. Example: {scores:{risk_level:'🔴严重风险'}, meta:{updated_at:'2026-04-12'}}.",
+      "default": {}
+    },
+    "write_rules": {
+      "type": "object",
+      "description": "Optional dotted-path write mode map. Supported values: write, write_if_null, signal_only, overwrite. Prefix matching is supported.",
+      "default": {}
+    },
+    "history_pushes": {
+      "type": "array",
+      "description": "Optional list of history snapshot specs executed before patch merge. Each item: {history_path, snapshot, when_paths, max_length}. Snapshot values can reference existing archive paths with $path syntax.",
+      "default": []
+    },
+    "array_merge_rules": {
+      "type": "array",
+      "description": "Optional list of array merge rules. Each item: {path, mode, key}. mode supports replace, append, upsert_by_key. key is required for upsert_by_key.",
+      "default": []
+    },
+    "create_if_missing": {
+      "type": "boolean",
+      "description": "Whether to create a new archive from template when the target file does not exist.",
+      "default": true
+    },
+    "preview_only": {
+      "type": "boolean",
+      "description": "If true, compute changes and validation results without writing the file.",
+      "default": false
+    },
+    "file_path": {
+      "type": "string",
+      "description": "Optional explicit target file path. When empty, the tool writes to files/clients/{safe_name(customer_name)}.json under the repository root using the same safe-name rule for reads and writes.",
+      "default": ""
+    },
+    "confirm_stale_metrics": {
+      "type": "array",
+      "description": "Optional list of metric group names that the user has confirmed for stale overwrite. When provided, these groups bypass TTL expiry checks and are written directly.",
+      "default": []
+    },
+    "human_verified": {
+      "type": "integer",
+      "description": "Commit gate for scenes that require human verification. Only when set to 1 will archive_writer perform the final JSON write for skills marked human_verification_required=true in the permission matrix. Otherwise it returns a preview-like pending state without writing.",
+      "default": 0
+    }
+  }
+}

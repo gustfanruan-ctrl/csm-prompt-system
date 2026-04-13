@@ -1,0 +1,538 @@
+{
+  "matrix_name": "skill_permission_matrix",
+  "version": "2026-04-13",
+  "authority": "single_source_of_truth",
+  "migration_target": "database.skill_permission_matrix",
+  "database_projection": {
+    "table_name": "skill_permission_matrix",
+    "primary_key": "skill_name",
+    "scalar_columns": [
+      "skill_name",
+      "skill_mode",
+      "can_read_archive",
+      "can_read_deliverable_html",
+      "archive_trigger_policy",
+      "can_call_archive_writer",
+      "can_write_deliverable",
+      "deliverable_trigger_policy",
+      "skill_end_policy",
+      "human_verification_required",
+      "default_write_mode"
+    ],
+    "json_columns": [
+      "allowed_archive_paths",
+      "write_mode_overrides",
+      "allowed_metric_groups",
+      "forbidden_consumption_groups",
+      "non_archive_write_targets"
+    ]
+  },
+  "conflict_rule": "If skill docs, protocols, or system prompt conflict with this matrix on permission questions, this matrix wins.",
+  "usage_notes": {
+    "purpose": "Centralized permission seed for local files today and database rows later.",
+    "governance_boundary": "Metric priority, TTL, stale confirmation, and exclusive metric-group arbitration stay in protocols/metric-governance.md rather than this matrix.",
+    "execution_boundary": "Workflow execution steps stay in protocols/execution-protocol.md; this matrix only answers capability and permission questions."
+  },
+  "field_notes": {
+    "skill_mode": [
+      "writer",
+      "consumer",
+      "sidecar_writer",
+      "system_actor"
+    ],
+    "archive_trigger_policy": [
+      "required",
+      "manual_only",
+      "disabled",
+      "non_customer_log_only"
+    ],
+    "deliverable_trigger_policy": [
+      "required",
+      "optional_on_explicit_request",
+      "disabled"
+    ],
+    "skill_end_policy": [
+      "full",
+      "disabled"
+    ],
+    "default_write_mode": [
+      "write",
+      "write_if_null",
+      "signal_only",
+      "overwrite",
+      "none"
+    ],
+    "human_verification_required": [
+      true,
+      false
+    ]
+  },
+  "rows": [
+    {
+      "skill_name": "SKILL-01",
+      "skill_mode": "writer",
+      "can_read_archive": true,
+      "can_read_deliverable_html": false,
+      "archive_trigger_policy": "required",
+      "can_call_archive_writer": true,
+      "can_write_deliverable": true,
+      "deliverable_trigger_policy": "required",
+      "skill_end_policy": "full",
+      "allowed_archive_paths": [
+        "scores.risk_level",
+        "scores.risk_hit_conditions",
+        "scores.risk_root_cause",
+        "scores.risk_assessed_at",
+        "scores.competitor_threat_level",
+        "competitor.*"
+      ],
+      "default_write_mode": "write",
+      "write_mode_overrides": {},
+      "allowed_metric_groups": [
+        "risk_assessment",
+        "competitor_threat"
+      ],
+      "forbidden_consumption_groups": [
+        "overall_health"
+      ],
+      "non_archive_write_targets": [],
+      "notes": "风险结论与竞品威胁主写入源之一。",
+      "human_verification_required": false
+    },
+    {
+      "skill_name": "SKILL-02",
+      "skill_mode": "sidecar_writer",
+      "can_read_archive": true,
+      "can_read_deliverable_html": false,
+      "archive_trigger_policy": "manual_only",
+      "can_call_archive_writer": true,
+      "can_write_deliverable": true,
+      "deliverable_trigger_policy": "required",
+      "skill_end_policy": "full",
+      "allowed_archive_paths": [
+        "products.core_value_points",
+        "open_items.next_actions",
+        "notes"
+      ],
+      "default_write_mode": "write",
+      "write_mode_overrides": {},
+      "allowed_metric_groups": [],
+      "forbidden_consumption_groups": [
+        "overall_health"
+      ],
+      "non_archive_write_targets": [],
+      "notes": "允许整理辅助事实，但默认不自动触发客户存档写回。 该场景命中人工校验提交门禁：未传 human_verified=1 时只允许预览，不允许提交。",
+      "human_verification_required": true
+    },
+    {
+      "skill_name": "SKILL-03",
+      "skill_mode": "writer",
+      "can_read_archive": true,
+      "can_read_deliverable_html": false,
+      "archive_trigger_policy": "required",
+      "can_call_archive_writer": true,
+      "can_write_deliverable": true,
+      "deliverable_trigger_policy": "required",
+      "skill_end_policy": "full",
+      "allowed_archive_paths": [
+        "scores.digital_maturity",
+        "scores.bi_stage",
+        "contacts",
+        "notes"
+      ],
+      "default_write_mode": "write",
+      "write_mode_overrides": {
+        "scores.bi_stage": "write_if_null",
+        "contacts": "overwrite",
+        "notes": "overwrite"
+      },
+      "allowed_metric_groups": [
+        "digital_maturity",
+        "bi_stage"
+      ],
+      "forbidden_consumption_groups": [
+        "overall_health"
+      ],
+      "non_archive_write_targets": [],
+      "notes": "新客初始化写入源，可初始化数字化成熟度并补空 BI 阶段。",
+      "human_verification_required": false
+    },
+    {
+      "skill_name": "SKILL-04",
+      "skill_mode": "writer",
+      "can_read_archive": true,
+      "can_read_deliverable_html": false,
+      "archive_trigger_policy": "required",
+      "can_call_archive_writer": true,
+      "can_write_deliverable": true,
+      "deliverable_trigger_policy": "required",
+      "skill_end_policy": "full",
+      "allowed_archive_paths": [
+        "scores.upsell_maturity_score",
+        "scores.upsell_maturity_level",
+        "scores.upsell_dimensions.*",
+        "scores.upsell_assessed_at",
+        "notes"
+      ],
+      "default_write_mode": "write",
+      "write_mode_overrides": {},
+      "allowed_metric_groups": [
+        "upsell_assessment"
+      ],
+      "forbidden_consumption_groups": [
+        "overall_health"
+      ],
+      "non_archive_write_targets": [],
+      "notes": "增购成熟度唯一主写入源。",
+      "human_verification_required": false
+    },
+    {
+      "skill_name": "SKILL-05",
+      "skill_mode": "writer",
+      "can_read_archive": true,
+      "can_read_deliverable_html": false,
+      "archive_trigger_policy": "required",
+      "can_call_archive_writer": true,
+      "can_write_deliverable": true,
+      "deliverable_trigger_policy": "required",
+      "skill_end_policy": "full",
+      "allowed_archive_paths": [
+        "scores.renewal_willingness",
+        "scores.renewal_start_date",
+        "scores.renewal_assessed_at",
+        "scores.competitor_threat_level",
+        "competitor.*"
+      ],
+      "default_write_mode": "write",
+      "write_mode_overrides": {},
+      "allowed_metric_groups": [
+        "renewal_assessment",
+        "competitor_threat"
+      ],
+      "forbidden_consumption_groups": [
+        "overall_health"
+      ],
+      "non_archive_write_targets": [],
+      "notes": "续费结论主写入源，也是竞品威胁次级写入源。",
+      "human_verification_required": false
+    },
+    {
+      "skill_name": "SKILL-06",
+      "skill_mode": "sidecar_writer",
+      "can_read_archive": true,
+      "can_read_deliverable_html": false,
+      "archive_trigger_policy": "manual_only",
+      "can_call_archive_writer": true,
+      "can_write_deliverable": true,
+      "deliverable_trigger_policy": "required",
+      "skill_end_policy": "full",
+      "allowed_archive_paths": [
+        "notes"
+      ],
+      "default_write_mode": "write",
+      "write_mode_overrides": {},
+      "allowed_metric_groups": [],
+      "forbidden_consumption_groups": [
+        "overall_health"
+      ],
+      "non_archive_write_targets": [],
+      "notes": "默认输出高层汇报交付物，不自动落客户主档。 该场景命中人工校验提交门禁：未传 human_verified=1 时只允许预览，不允许提交。",
+      "human_verification_required": true
+    },
+    {
+      "skill_name": "SKILL-07",
+      "skill_mode": "writer",
+      "can_read_archive": true,
+      "can_read_deliverable_html": false,
+      "archive_trigger_policy": "required",
+      "can_call_archive_writer": true,
+      "can_write_deliverable": true,
+      "deliverable_trigger_policy": "required",
+      "skill_end_policy": "full",
+      "allowed_archive_paths": [
+        "scores.health_total",
+        "scores.health_level",
+        "scores.health_dimensions.*",
+        "scores.health_击穿触发",
+        "scores.health_scored_at",
+        "scores.bi_stage",
+        "scores.digital_maturity"
+      ],
+      "default_write_mode": "write",
+      "write_mode_overrides": {},
+      "allowed_metric_groups": [
+        "health_assessment",
+        "bi_stage",
+        "digital_maturity"
+      ],
+      "forbidden_consumption_groups": [
+        "overall_health"
+      ],
+      "non_archive_write_targets": [],
+      "notes": "健康度主写入源，同时可更新 BI 阶段和数字化成熟度。",
+      "human_verification_required": false
+    },
+    {
+      "skill_name": "SKILL-08",
+      "skill_mode": "writer",
+      "can_read_archive": true,
+      "can_read_deliverable_html": true,
+      "archive_trigger_policy": "required",
+      "can_call_archive_writer": true,
+      "can_write_deliverable": true,
+      "deliverable_trigger_policy": "required",
+      "skill_end_policy": "full",
+      "allowed_archive_paths": [
+        "basic.*",
+        "scores.customer_tier",
+        "scores.tier_assessed_at",
+        "scores.crm_health_signal",
+        "scores.digital_maturity",
+        "contacts",
+        "products.*",
+        "competitor.*",
+        "open_items.*",
+        "decision_chain",
+        "customer_expectations.*"
+      ],
+      "default_write_mode": "write",
+      "write_mode_overrides": {
+        "scores.crm_health_signal": "signal_only",
+        "scores.digital_maturity": "write_if_null",
+        "contacts": "overwrite",
+        "open_items": "overwrite"
+      },
+      "allowed_metric_groups": [
+        "customer_tier",
+        "crm_health_signal",
+        "digital_maturity"
+      ],
+      "forbidden_consumption_groups": [
+        "overall_health"
+      ],
+      "non_archive_write_targets": [],
+      "notes": "CRM 客户档案主写入源；必须先调用 crm_excel_preprocessor，仅消费最近 24 个月清洗结果。 模块二生成的客户预期需与 HTML 同步，并并行写入 JSON 主档。",
+      "human_verification_required": false
+    },
+    {
+      "skill_name": "SKILL-09",
+      "skill_mode": "writer",
+      "can_read_archive": true,
+      "can_read_deliverable_html": false,
+      "archive_trigger_policy": "required",
+      "can_call_archive_writer": true,
+      "can_write_deliverable": true,
+      "deliverable_trigger_policy": "required",
+      "skill_end_policy": "full",
+      "allowed_archive_paths": [
+        "contacts.*.last_interaction",
+        "open_items.*",
+        "notes"
+      ],
+      "default_write_mode": "write",
+      "write_mode_overrides": {
+        "contacts": "overwrite"
+      },
+      "allowed_metric_groups": [],
+      "forbidden_consumption_groups": [
+        "overall_health"
+      ],
+      "non_archive_write_targets": [],
+      "notes": "跟进记录生成后可回写互动与待办；缺客户档案时可跳过写回。",
+      "human_verification_required": false
+    },
+    {
+      "skill_name": "SKILL-10",
+      "skill_mode": "sidecar_writer",
+      "can_read_archive": true,
+      "can_read_deliverable_html": false,
+      "archive_trigger_policy": "manual_only",
+      "can_call_archive_writer": true,
+      "can_write_deliverable": true,
+      "deliverable_trigger_policy": "required",
+      "skill_end_policy": "full",
+      "allowed_archive_paths": [
+        "notes"
+      ],
+      "default_write_mode": "write",
+      "write_mode_overrides": {},
+      "allowed_metric_groups": [],
+      "forbidden_consumption_groups": [
+        "overall_health"
+      ],
+      "non_archive_write_targets": [],
+      "notes": "数字人才方案默认只产出交付物；如需回写，仅允许写 notes。 该场景命中人工校验提交门禁：未传 human_verified=1 时只允许预览，不允许提交。",
+      "human_verification_required": true
+    },
+    {
+      "skill_name": "SKILL-PREVISIT",
+      "skill_mode": "consumer",
+      "can_read_archive": true,
+      "can_read_deliverable_html": true,
+      "archive_trigger_policy": "disabled",
+      "can_call_archive_writer": false,
+      "can_write_deliverable": true,
+      "deliverable_trigger_policy": "optional_on_explicit_request",
+      "skill_end_policy": "disabled",
+      "allowed_archive_paths": [],
+      "default_write_mode": "none",
+      "write_mode_overrides": {},
+      "allowed_metric_groups": [],
+      "forbidden_consumption_groups": [
+        "overall_health"
+      ],
+      "non_archive_write_targets": [],
+      "notes": "纯消费 Skill；默认直接在对话中输出访前建议，不写客户主档。",
+      "human_verification_required": false
+    },
+    {
+      "skill_name": "SKILL-TODAY",
+      "skill_mode": "consumer",
+      "can_read_archive": true,
+      "can_read_deliverable_html": false,
+      "archive_trigger_policy": "disabled",
+      "can_call_archive_writer": false,
+      "can_write_deliverable": false,
+      "deliverable_trigger_policy": "disabled",
+      "skill_end_policy": "disabled",
+      "allowed_archive_paths": [],
+      "default_write_mode": "none",
+      "write_mode_overrides": {},
+      "allowed_metric_groups": [],
+      "forbidden_consumption_groups": [
+        "overall_health"
+      ],
+      "non_archive_write_targets": [],
+      "notes": "纯消费 Skill；扫描客户档案生成今日优先跟进建议。",
+      "human_verification_required": false
+    },
+    {
+      "skill_name": "SKILL-ROUNDTABLE",
+      "skill_mode": "consumer",
+      "can_read_archive": true,
+      "can_read_deliverable_html": false,
+      "archive_trigger_policy": "disabled",
+      "can_call_archive_writer": false,
+      "can_write_deliverable": false,
+      "deliverable_trigger_policy": "disabled",
+      "skill_end_policy": "disabled",
+      "allowed_archive_paths": [],
+      "default_write_mode": "none",
+      "write_mode_overrides": {},
+      "allowed_metric_groups": [],
+      "forbidden_consumption_groups": [
+        "overall_health"
+      ],
+      "non_archive_write_targets": [],
+      "notes": "只读圆桌分析场景，不写客户主档，不生成正式交付物。",
+      "human_verification_required": false
+    },
+    {
+      "skill_name": "SKILL-SYNTHESIS",
+      "skill_mode": "writer",
+      "can_read_archive": true,
+      "can_read_deliverable_html": false,
+      "archive_trigger_policy": "required",
+      "can_call_archive_writer": true,
+      "can_write_deliverable": true,
+      "deliverable_trigger_policy": "required",
+      "skill_end_policy": "full",
+      "allowed_archive_paths": [
+        "scores.overall_health_index",
+        "scores.overall_health_level",
+        "scores.overall_health_breakdown",
+        "scores.overall_health_coverage",
+        "scores.overall_health_assessed_at"
+      ],
+      "default_write_mode": "write",
+      "write_mode_overrides": {},
+      "allowed_metric_groups": [
+        "overall_health"
+      ],
+      "forbidden_consumption_groups": [],
+      "non_archive_write_targets": [],
+      "notes": "综合健康指数唯一写入源；其产出默认不对其他 Skill 开放消费。",
+      "human_verification_required": false
+    },
+    {
+      "skill_name": "SKILL-TRAINING",
+      "skill_mode": "sidecar_writer",
+      "can_read_archive": true,
+      "can_read_deliverable_html": false,
+      "archive_trigger_policy": "non_customer_log_only",
+      "can_call_archive_writer": false,
+      "can_write_deliverable": false,
+      "deliverable_trigger_policy": "disabled",
+      "skill_end_policy": "disabled",
+      "allowed_archive_paths": [],
+      "default_write_mode": "none",
+      "write_mode_overrides": {},
+      "allowed_metric_groups": [],
+      "forbidden_consumption_groups": [
+        "overall_health"
+      ],
+      "non_archive_write_targets": [
+        "files/training/{safe_name(客户名称或训练主题)}_log.json"
+      ],
+      "notes": "写独立训练日志，不写客户主档。",
+      "human_verification_required": false
+    },
+    {
+      "skill_name": "SKILL-END",
+      "skill_mode": "system_actor",
+      "can_read_archive": false,
+      "can_read_deliverable_html": false,
+      "archive_trigger_policy": "non_customer_log_only",
+      "can_call_archive_writer": false,
+      "can_write_deliverable": false,
+      "deliverable_trigger_policy": "disabled",
+      "skill_end_policy": "disabled",
+      "allowed_archive_paths": [],
+      "default_write_mode": "overwrite",
+      "write_mode_overrides": {},
+      "allowed_metric_groups": [],
+      "forbidden_consumption_groups": [],
+      "non_archive_write_targets": [
+        "files/system/improvement_log.json"
+      ],
+      "notes": "仅用于收尾阶段记录改进建议，不写客户主档。",
+      "human_verification_required": false
+    },
+    {
+      "skill_name": "USER_MANUAL",
+      "skill_mode": "system_actor",
+      "can_read_archive": true,
+      "can_read_deliverable_html": false,
+      "archive_trigger_policy": "manual_only",
+      "can_call_archive_writer": true,
+      "can_write_deliverable": false,
+      "deliverable_trigger_policy": "disabled",
+      "skill_end_policy": "disabled",
+      "allowed_archive_paths": [
+        "basic.*",
+        "contacts",
+        "products.current_products",
+        "scores.*",
+        "customer_expectations.*"
+      ],
+      "default_write_mode": "write",
+      "write_mode_overrides": {},
+      "allowed_metric_groups": [
+        "health_assessment",
+        "risk_assessment",
+        "upsell_assessment",
+        "renewal_assessment",
+        "competitor_threat",
+        "digital_maturity",
+        "bi_stage",
+        "customer_tier",
+        "crm_health_signal",
+        "overall_health"
+      ],
+      "forbidden_consumption_groups": [],
+      "non_archive_write_targets": [],
+      "notes": "用户明确给出的事实或手工修正可写入，优先级最高；是否落盘由显式确认决定。 可手工维护客户预期，并由 HTML 渲染器将最新预期同步到客户档案页面。 该场景命中人工校验提交门禁：未传 human_verified=1 时只允许预览，不允许提交。",
+      "human_verification_required": true
+    }
+  ]
+}

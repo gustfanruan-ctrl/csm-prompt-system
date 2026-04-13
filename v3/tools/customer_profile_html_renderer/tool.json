@@ -1,0 +1,29 @@
+{
+  "name": "customer_profile_html_renderer",
+  "description": "Render a deterministic single-file HTML customer profile from a structured analysis payload. Supports standard create/update rendering and expectation-sync rendering from structured customer_expectations data. Saves the HTML file and returns the output path with a short summary.",
+  "display_name": "客户档案 HTML 渲染器",
+  "description_zh": "将结构化客户分析载荷稳定渲染为单文件 HTML 客户档案，并支持基于 customer_expectations 的预期同步渲染",
+  "timeout": 60,
+  "retry": 0,
+  "max_result_size": 12000,
+  "params": {
+    "customer_name": {
+      "type": "string",
+      "description": "Customer name shown in the page header and used in the output file name."
+    },
+    "profile_payload": {
+      "type": "object",
+      "description": "Structured rendering payload. Recommended shape: {header, metrics, sections, footer, meta}. sections is an array of section objects; each section supports title, body_html/body_markdown/body_text, and default_open. Optional: pass customer_expectations at the root level or meta.extra.customer_expectations_snapshot to let the renderer auto-sync module-2, active expectation metric, and hidden HTML metadata."
+    },
+    "file_name": {
+      "type": "string",
+      "description": "Optional output HTML file name. If empty, the tool auto-generates one.",
+      "default": ""
+    },
+    "mode": {
+      "type": "string",
+      "description": "create, update, or sync_expectations. sync_expectations requires structured expectation data in the payload and will overwrite module-2 expectation content while keeping the rest of the render flow deterministic.",
+      "default": "create"
+    }
+  }
+}
