@@ -161,7 +161,10 @@
 
 #### 模块二：客户预期总结
 - 从多条记录归纳客户核心预期/诉求，每个预期对应独立业务方向，通常 3-5 个
-- 更新策略：已有预期更新状态标签（推进中/已满足/搁置），新预期追加标注「新增」
+- 模块二除生成展示用 HTML 外，还必须生成结构化 `customer_expectations` 对象，作为 JSON 主档与 HTML 客户档案的共同数据源，禁止再从 HTML 反向识别
+- `customer_expectations.items[]` 推荐字段：`expectation_id`、`title`、`detail`、`status`（待确认/推进中/已满足/搁置）、`priority`（high/medium/low）、`source_type`（`skill_08` 或 `user_manual`）、`manual_override`、`first_seen_at`、`last_seen_at`、`last_manual_updated_at`、`last_updated_at`、`last_updated_by`、`evidence`、`linked_actions`、`archived`
+- 更新策略：已有预期更新状态标签（推进中/已满足/搁置），新预期追加标注「新增」；若旧档中某条预期 `manual_override=true` 且本次来源不是 `user_manual`，则保留人工维护的标题/描述/状态/优先级，仅允许刷新 `last_seen_at` 与 `evidence`
+- 模块二输出后，需同步生成 `customer_expectations.summary`（active_count / satisfied_count / shelved_count / pending_confirm_count）供指标卡和 HTML 渲染直接复用
 
 ---
 
@@ -381,6 +384,11 @@
 
 八大模块分析完成后，执行「存档操作」章节中定义的 Step A 至 Step I。此步骤确保 /客户全景 场景链（SKILL-08 → SKILL-07 → SKILL-09）中，后续 Skill 可直接引用 SKILL-08 的分析产出，无需重复收集信息。
 
+**客户预期落档要求（强制）：**
+- 模块二产出的结构化 `customer_expectations` 必须在 HTML 渲染前并行写入客户 JSON 主档，不允许仅存在于 HTML 展示层
+- SKILL-08 写入时默认来源为 `source_type=skill_08`；客户成功手工维护时使用 `USER_MANUAL` 写入并设置 `source_type=user_manual`
+- 后续人工维护预期后，HTML 不做手工局部改写，而是以 JSON 主档为唯一真源，重新调用 `customer_profile_html_renderer` 进行同步渲染
+
 ---
 
 ### Step 4：调用 HTML 渲染工具生成交付物
@@ -418,13 +426,23 @@
     "data_sources": [{"name": "{工具名}", "called_at": "{调用时间}", "as_of": "{数据截止日期}"}],
     "note": "数据来源说明"
   },
+  "customer_expectations": {
+    "schema_version": "1.0",
+    "items": [{"expectation_id": "{唯一ID}", "title": "{预期标题}", "detail": "{预期描述}", "status": "推进中", "priority": "medium", "source_type": "skill_08", "manual_override": false, "first_seen_at": "{首次识别日期}", "last_seen_at": "{本次识别日期}", "last_manual_updated_at": null, "last_updated_at": "{本次写入日期}", "last_updated_by": "SKILL-08", "evidence": ["{证据摘要}"], "linked_actions": [], "archived": false}],
+    "summary": {"active_count": "{值}", "satisfied_count": "{值}", "shelved_count": "{值}", "pending_confirm_count": "{值}"},
+    "updated_at": "{当天日期}",
+    "updated_by": "SKILL-08"
+  },
   "meta": {
     "customer_tier": "{分层标签}",
     "consultant_inputs": {"...": "..."},
     "last_ext_data_date": "{外部数据采集日期}",
     "ext_tools_called": ["{工具1}", "{工具2}"],
     "company_tier": "{头部/中型/腰部/尾部}",
-    "digital_maturity": "{数字化成熟度}"
+    "digital_maturity": "{数字化成熟度}",
+    "extra": {
+      "customer_expectations_snapshot": "可选；若不显式传入，渲染器将使用根级 customer_expectations 自动补齐"
+    }
   }
 }
 ```
@@ -432,9 +450,14 @@
 **Step 4b：调用渲染工具**
 调用 `customer_profile_html_renderer`，传入：
 - `customer_name` = 客户名称
-- `profile_payload` = `PROFILE_RENDER_PAYLOAD`
-- `mode` = `create` 或 `update`
+- `profile_payload` = `PROFILE_RENDER_PAYLOAD`（包含根级 `customer_expectations`）
+- `mode` = `create` 或 `update`；若仅在人工维护后同步客户预期，可使用 `sync_expectations`
 - `file_name` = `客户档案_{公司名称}_{YYYYMMDD}.html`（若不传则由工具自动生成）
+
+渲染器会自动：
+- 将 `customer_expectations` 写入 HTML 隐藏 META 区 `meta.extra.customer_expectations_snapshot`
+- 维护指标卡中的「活跃预期数」
+- 维护模块二「客户预期总结」正文，避免 HTML 与 JSON 脱节
 
 **Step 4c：对用户输出**
 对话中只返回简要说明 + 生成文件路径，不粘贴整页 HTML 源码。HTML 页面样式、交互、元数据注释区由工具统一保证。
@@ -541,14 +564,21 @@
   - `open_items.next_actions`
   - `decision_chain.path`
   - `decision_chain.updated_at`
+  - `customer_expectations.schema_version`
+  - `customer_expectations.items`
+  - `customer_expectations.summary`
+  - `customer_expectations.updated_at`
+  - `customer_expectations.updated_by`
 - `array_merge_rules`：
   - `contacts` 使用 `upsert_by_key(name)`
   - `competitor.identified_competitors` 使用 `upsert_by_key(name)`
   - `open_items.unresolved` 使用 `append`
   - `open_items.next_actions` 使用 `append`
+  - `customer_expectations.items` 使用 `upsert_by_key(expectation_id)`
 
 **执行约束：**
-1. `archive_writer` 负责：读取/创建文件、write_if_null / signal_only / overwrite、decision_chain 镜像同步、tier history 滚动、基础校验与 `meta` 更新。
+1. `archive_writer` 负责：读取/创建文件、write_if_null / signal_only / overwrite、decision_chain 镜像同步、tier history 滚动、客户预期人工覆盖保护、基础校验与 `meta` 更新。
 2. 若工具返回失败，必须显式提示「⚠️ 存档写入失败」，且不得假装已经完成归档。
 3. Step 4 HTML 渲染继续使用 `customer_profile_html_renderer`；Skill 只输出 `PROFILE_RENDER_PAYLOAD`，不再直接拼接 HTML。
 4. 所有 downstream Skill 默认以本工具落盘后的 JSON 为唯一最新档案来源。
+5. 当已有 `customer_expectations.items[].manual_override=true` 且本次写入来源不是 `user_manual` 时，必须保留人工维护字段，仅同步最新观察证据和时间戳。

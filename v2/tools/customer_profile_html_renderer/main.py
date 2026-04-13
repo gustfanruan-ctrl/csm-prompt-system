@@ -1,5 +1,6 @@
-import json
+import copy
 import html
+import json
 import re
 from datetime import datetime
 
@@ -13,6 +14,10 @@ WARNING = "#F59E0B"
 DANGER = "#EF4444"
 BG = "#F5F7FA"
 CARD = "#FFFFFF"
+
+EXPECTATION_ACTIVE_STATUSES = {"待确认", "推进中"}
+EXPECTATION_SATISFIED_STATUS = "已满足"
+EXPECTATION_SHELVED_STATUS = "搁置"
 
 
 def _safe_filename(name: str) -> str:
@@ -44,9 +49,9 @@ def _coerce_payload(profile_payload):
 
 def _tag_class(value: str) -> str:
     text = (value or "").strip()
-    if any(k in text for k in ["🟢", "健康", "低风险", "稳定", "第一层"]):
+    if any(k in text for k in ["🟢", "健康", "低风险", "稳定", "第一层", "已满足"]):
         return "tag-green"
-    if any(k in text for k in ["🟡", "关注", "中风险", "第二层"]):
+    if any(k in text for k in ["🟡", "关注", "中风险", "第二层", "待确认", "搁置"]):
         return "tag-yellow"
     if any(k in text for k in ["🔴", "预警", "高风险", "第三层"]):
         return "tag-red"
@@ -155,6 +160,206 @@ def _render_sections(sections):
     return "\n".join(html_parts)
 
 
+def _extract_customer_expectations(payload: dict):
+    if not isinstance(payload, dict):
+        return None
+    if payload.get("customer_expectations"):
+        return payload.get("customer_expectations")
+    meta = payload.get("meta", {}) or {}
+    extra = meta.get("extra", {}) or {}
+    return extra.get("customer_expectations_snapshot")
+
+
+def _normalize_expectations(snapshot):
+    if not snapshot:
+        return None
+    if isinstance(snapshot, list):
+        snapshot = {"items": snapshot}
+    if not isinstance(snapshot, dict):
+        return None
+
+    raw_items = snapshot.get("items", []) or []
+    items = []
+    for index, item in enumerate(raw_items, start=1):
+        if isinstance(item, dict):
+            normalized = dict(item)
+        else:
+            normalized = {"title": str(item)}
+
+        title = str(normalized.get("title") or normalized.get("name") or f"客户预期 {index}").strip()
+        status = str(normalized.get("status") or "待确认").strip()
+        archived = bool(normalized.get("archived", False))
+        items.append({
+            "expectation_id": normalized.get("expectation_id") or f"exp_{index:03d}",
+            "title": title,
+            "detail": normalized.get("detail") or normalized.get("description") or "",
+            "status": status,
+            "priority": normalized.get("priority") or "medium",
+            "source_type": normalized.get("source_type") or "skill_08",
+            "manual_override": bool(normalized.get("manual_override", False)),
+            "archived": archived,
+            "first_seen_at": normalized.get("first_seen_at"),
+            "last_seen_at": normalized.get("last_seen_at"),
+            "last_manual_updated_at": normalized.get("last_manual_updated_at"),
+            "last_updated_at": normalized.get("last_updated_at") or normalized.get("last_seen_at") or normalized.get("last_manual_updated_at"),
+            "last_updated_by": normalized.get("last_updated_by"),
+            "evidence": normalized.get("evidence") if isinstance(normalized.get("evidence"), list) else ([] if not normalized.get("evidence") else [normalized.get("evidence")]),
+            "linked_actions": normalized.get("linked_actions") if isinstance(normalized.get("linked_actions"), list) else ([] if not normalized.get("linked_actions") else [normalized.get("linked_actions")])
+        })
+
+    active_count = sum(1 for item in items if not item.get("archived") and item.get("status") in EXPECTATION_ACTIVE_STATUSES)
+    satisfied_count = sum(1 for item in items if item.get("status") == EXPECTATION_SATISFIED_STATUS)
+    shelved_count = sum(1 for item in items if item.get("status") == EXPECTATION_SHELVED_STATUS or item.get("archived"))
+    pending_confirm_count = sum(1 for item in items if item.get("status") == "待确认")
+
+    summary = snapshot.get("summary", {}) if isinstance(snapshot.get("summary"), dict) else {}
+    normalized_snapshot = {
+        "schema_version": snapshot.get("schema_version") or "1.0",
+        "items": items,
+        "summary": {
+            "active_count": summary.get("active_count", active_count),
+            "satisfied_count": summary.get("satisfied_count", satisfied_count),
+            "shelved_count": summary.get("shelved_count", shelved_count),
+            "pending_confirm_count": summary.get("pending_confirm_count", pending_confirm_count)
+        },
+        "updated_at": snapshot.get("updated_at") or _today_date(),
+        "updated_by": snapshot.get("updated_by") or "customer_profile_html_renderer"
+    }
+    return normalized_snapshot
+
+
+def _expectation_source_label(source_type: str) -> str:
+    mapping = {
+        "skill_08": "客户档案分析",
+        "user_manual": "客户成功手工维护",
+        "html_snapshot": "HTML 快照",
+    }
+    key = (source_type or "").strip()
+    return mapping.get(key, key or "未知来源")
+
+
+def _render_expectations(snapshot: dict) -> str:
+    if not snapshot or not snapshot.get("items"):
+        return '<p class="muted">暂无客户预期。</p>'
+
+    blocks = ['<div class="expectations-list">']
+    for item in snapshot.get("items", []):
+        title = _escape(item.get("title") or "未命名预期")
+        detail = _escape(item.get("detail") or "")
+        status = _escape(item.get("status") or "待确认")
+        priority = _escape(item.get("priority") or "medium")
+        source_label = _escape(_expectation_source_label(item.get("source_type")))
+        updated_at = _escape(item.get("last_updated_at") or item.get("last_seen_at") or item.get("first_seen_at") or "")
+        badges = [f'<span class="tag {_tag_class(item.get("status") or "")}">{status}</span>']
+        if item.get("manual_override"):
+            badges.append('<span class="tag tag-blue">人工维护</span>')
+        if item.get("archived"):
+            badges.append('<span class="tag tag-yellow">已归档</span>')
+
+        meta_parts = [f'来源：{source_label}', f'优先级：{priority}']
+        if updated_at:
+            meta_parts.append(f'最近更新：{updated_at}')
+        evidence = item.get("evidence") or []
+        evidence_html = ""
+        if evidence:
+            evidence_items = "".join(f"<li>{_escape(ev)}</li>" for ev in evidence[:3])
+            evidence_html = f'<div class="expectation-evidence"><div class="muted">依据</div><ul>{evidence_items}</ul></div>'
+
+        blocks.append(
+            '<article class="expectation-card">'
+            '<div class="expectation-head">'
+            f'<div class="expectation-title">{title}</div>'
+            f'<div class="expectation-badges">{"".join(badges)}</div>'
+            '</div>'
+            + (f'<p class="expectation-detail">{detail}</p>' if detail else '') +
+            f'<div class="expectation-meta">{"<span>" + "</span><span>".join(_escape(part) for part in meta_parts) + "</span>"}</div>'
+            + evidence_html +
+            '</article>'
+        )
+
+    summary = snapshot.get("summary", {}) or {}
+    blocks.append(
+        '<div class="expectation-summary muted">'
+        f'活跃预期：{_escape(summary.get("active_count", 0))} · '
+        f'已满足：{_escape(summary.get("satisfied_count", 0))} · '
+        f'搁置/归档：{_escape(summary.get("shelved_count", 0))}'
+        '</div>'
+    )
+    blocks.append('</div>')
+    return "".join(blocks)
+
+
+def _upsert_metric(metrics, label, value, hint=""):
+    metrics = metrics if isinstance(metrics, list) else []
+    label = (label or "").strip()
+    for metric in metrics:
+        if isinstance(metric, dict) and str(metric.get("label", "")).strip() == label:
+            metric["value"] = value
+            if hint:
+                metric["hint"] = hint
+            return metrics
+    metrics.append({"label": label, "value": value, "hint": hint})
+    return metrics
+
+
+def _is_expectation_section(section: dict) -> bool:
+    if not isinstance(section, dict):
+        return False
+    section_id = str(section.get("id") or "").strip().lower()
+    title = str(section.get("title") or "").strip()
+    return section_id == "module-2" or "客户预期" in title
+
+
+def _upsert_expectation_section(sections, body_html: str, overwrite: bool):
+    sections = sections if isinstance(sections, list) else []
+    target = {
+        "id": "module-2",
+        "title": "模块二：客户预期总结",
+        "body_html": body_html,
+        "default_open": False,
+    }
+    for index, section in enumerate(sections):
+        if _is_expectation_section(section):
+            if overwrite or not any(section.get(key) for key in ["body_html", "body_markdown", "body_text", "items"]):
+                merged = dict(section)
+                merged.update(target)
+                sections[index] = merged
+            return sections
+    sections.append(target)
+    return sections
+
+
+def _prepare_payload(payload: dict, mode: str):
+    payload = copy.deepcopy(payload or {})
+    snapshot = _normalize_expectations(_extract_customer_expectations(payload))
+    if not snapshot:
+        return payload, None
+
+    meta = payload.setdefault("meta", {}) or {}
+    extra = meta.setdefault("extra", {}) or {}
+    extra["customer_expectations_snapshot"] = snapshot
+    meta["extra"] = extra
+    if not meta.get("updated_at"):
+        meta["updated_at"] = snapshot.get("updated_at") or _today_date()
+    payload["meta"] = meta
+
+    metrics = payload.get("metrics", []) or []
+    summary = snapshot.get("summary", {}) or {}
+    payload["metrics"] = _upsert_metric(metrics, "活跃预期数", summary.get("active_count", 0), "模块二汇总")
+
+    overwrite_section = (mode or "").strip() == "sync_expectations"
+    sections = payload.get("sections", []) or []
+    payload["sections"] = _upsert_expectation_section(sections, _render_expectations(snapshot), overwrite_section)
+
+    if overwrite_section:
+        header = payload.setdefault("header", {}) or {}
+        if not header.get("updated_at"):
+            header["updated_at"] = snapshot.get("updated_at") or _today_date()
+        payload["header"] = header
+
+    return payload, snapshot
+
+
 def _build_html(customer_name: str, payload: dict, mode: str) -> str:
     header = payload.get("header", {}) or {}
     footer = payload.get("footer", {}) or {}
@@ -239,12 +444,22 @@ def _build_html(customer_name: str, payload: dict, mode: str) -> str:
     .section-body table {{ width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }}
     .section-body th, .section-body td {{ border: 1px solid #E5E7EB; padding: 10px; vertical-align: top; }}
     .section-body th {{ background: var(--primary-light); text-align: left; }}
+    .expectations-list {{ display: grid; gap: 12px; }}
+    .expectation-card {{ border: 1px solid #E5E7EB; background: #FAFBFC; border-radius: 12px; padding: 14px; }}
+    .expectation-head {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px; }}
+    .expectation-title {{ font-size: 15px; font-weight: 700; color: var(--text); }}
+    .expectation-badges {{ display: flex; flex-wrap: wrap; gap: 8px; }}
+    .expectation-detail {{ color: var(--text); }}
+    .expectation-meta {{ color: var(--subtext); font-size: 12px; display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }}
+    .expectation-evidence {{ margin-top: 8px; }}
+    .expectation-evidence ul {{ margin-bottom: 0; }}
+    .expectation-summary {{ margin-top: 6px; font-size: 12px; }}
     .muted {{ color: var(--subtext); }}
     .footer {{ background: var(--card); border-radius: 12px; box-shadow: var(--shadow); padding: 20px; margin-top: 24px; }}
     .footer h2 {{ font-size: 16px; margin: 0 0 12px; }}
     .footer p, .footer li {{ color: var(--subtext); }}
     @media (max-width: 960px) {{ .metrics {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
-    @media (max-width: 640px) {{ .page {{ padding: 16px; }} .hero {{ padding: 22px 18px; }} .hero h1 {{ font-size: 22px; }} .metrics {{ grid-template-columns: 1fr; }} }}
+    @media (max-width: 640px) {{ .page {{ padding: 16px; }} .hero {{ padding: 22px 18px; }} .hero h1 {{ font-size: 22px; }} .metrics {{ grid-template-columns: 1fr; }} .expectation-head {{ flex-direction: column; }} }}
   </style>
 </head>
 <body>
@@ -296,6 +511,7 @@ CUSTOMER_PROFILE_META_END -->
 
 async def execute(ctx, customer_name="", profile_payload=None, file_name="", mode="create", **_kw):
     payload = _coerce_payload(profile_payload)
+    payload, expectation_snapshot = _prepare_payload(payload, mode)
     header = payload.get("header", {}) or {}
     customer_name = customer_name or header.get("customer_name") or ""
 
@@ -310,6 +526,8 @@ async def execute(ctx, customer_name="", profile_payload=None, file_name="", mod
         return "profile_payload.metrics 必须为数组。"
     if not isinstance(sections, list):
         return "profile_payload.sections 必须为数组。"
+    if (mode or "").strip() == "sync_expectations" and not expectation_snapshot:
+        return "mode=sync_expectations 时，必须在 profile_payload.customer_expectations 或 profile_payload.meta.extra.customer_expectations_snapshot 中提供客户预期数据。"
 
     await ctx.report_progress("正在生成稳定版 HTML...", 55)
     html_content = _build_html(customer_name, payload, mode)
@@ -324,10 +542,18 @@ async def execute(ctx, customer_name="", profile_payload=None, file_name="", mod
     ctx.log.info(f"HTML customer profile saved: {saved_path}")
 
     await ctx.report_progress("HTML 客户档案已生成", 100)
+    expectation_line = ""
+    if expectation_snapshot:
+        summary = expectation_snapshot.get("summary", {}) or {}
+        expectation_line = (
+            f"\n- 客户预期：{len(expectation_snapshot.get('items', []))} 条"
+            f"（活跃 {summary.get('active_count', 0)} 条）"
+        )
     return (
         f"已生成稳定版 HTML 客户档案：`{saved_path}`\n"
         f"- 客户：{customer_name}\n"
         f"- 指标卡片数：{len(metrics)}\n"
         f"- 模块数：{len(sections)}\n"
         f"- 模式：{mode or 'create'}"
+        f"{expectation_line}"
     )

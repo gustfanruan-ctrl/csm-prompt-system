@@ -98,11 +98,24 @@
     "tier_changes": [],
     "upsell_assessments": [],
     "renewal_assessments": [],
-    "overall_health_scores": []
+    "overall_health_scores": [],
+    "expectation_changes": []
   },
   "open_items": {
     "unresolved": [],
     "next_actions": []
   },
-  "notes": []
+  "notes": [],
+  "customer_expectations": {
+    "schema_version": "1.0",
+    "items": [],
+    "summary": {
+      "active_count": 0,
+      "satisfied_count": 0,
+      "shelved_count": 0,
+      "pending_confirm_count": 0
+    },
+    "updated_at": null,
+    "updated_by": null
+  }
 }

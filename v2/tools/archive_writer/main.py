@@ -24,6 +24,9 @@ ALLOWED_ENUMS: Dict[str, List[str]] = {
     "competitor.identified_competitors[].presence_type": ["已上线", "试点中", "POC中", "评估中", "传闻", "未知"],
     "open_items.unresolved[].priority": ["high", "medium", "low"],
     "open_items.unresolved[].status": ["待处理", "进行中", "已完成", "已取消"],
+    "customer_expectations.items[].status": ["待确认", "推进中", "已满足", "搁置"],
+    "customer_expectations.items[].priority": ["high", "medium", "low"],
+    "customer_expectations.items[].source_type": ["skill_08", "user_manual"],
 }
 
 NUMERIC_RANGES: Dict[str, Tuple[float, float]] = {
@@ -462,10 +465,23 @@ DEFAULT_TEMPLATE = {
         "upsell_assessments": [],
         "renewal_assessments": [],
         "overall_health_scores": [],
+        "expectation_changes": [],
     },
     "open_items": {
         "unresolved": [],
         "next_actions": [],
+    },
+    "customer_expectations": {
+        "schema_version": "1.0",
+        "items": [],
+        "summary": {
+            "active_count": 0,
+            "satisfied_count": 0,
+            "shelved_count": 0,
+            "pending_confirm_count": 0,
+        },
+        "updated_at": None,
+        "updated_by": None,
     },
     "notes": [],
 }
@@ -644,6 +660,50 @@ def _array_rule_for(path: str, array_rules: List[Dict[str, Any]]) -> Dict[str, A
     return {}
 
 
+def _merge_unique_list(existing: Any, incoming: Any) -> List[Any]:
+    result: List[Any] = []
+    seen = set()
+    for source in [existing, incoming]:
+        if not isinstance(source, list):
+            continue
+        for item in source:
+            token = json.dumps(item, ensure_ascii=False, sort_keys=True) if isinstance(item, (dict, list)) else repr(item)
+            if token in seen:
+                continue
+            seen.add(token)
+            result.append(copy.deepcopy(item))
+    return result
+
+
+def _merge_expectation_item(existing_item: Dict[str, Any], incoming_item: Dict[str, Any]) -> Dict[str, Any]:
+    merged = copy.deepcopy(existing_item)
+    merged.update(copy.deepcopy(incoming_item))
+
+    if existing_item.get("manual_override") and incoming_item.get("source_type") != "user_manual":
+        protected_fields = [
+            "title", "detail", "status", "priority", "manual_override",
+            "archived", "last_manual_updated_at", "last_updated_by", "last_updated_at"
+        ]
+        for field in protected_fields:
+            if field in existing_item:
+                merged[field] = copy.deepcopy(existing_item.get(field))
+        if "source_type" in existing_item:
+            merged["source_type"] = existing_item.get("source_type")
+        merged["manual_override"] = True
+        merged["evidence"] = _merge_unique_list(existing_item.get("evidence", []), incoming_item.get("evidence", []))
+        merged["linked_actions"] = _merge_unique_list(existing_item.get("linked_actions", []), incoming_item.get("linked_actions", []))
+        if incoming_item.get("last_seen_at"):
+            merged["last_seen_at"] = incoming_item.get("last_seen_at")
+        if not merged.get("first_seen_at"):
+            merged["first_seen_at"] = incoming_item.get("first_seen_at") or existing_item.get("first_seen_at")
+        return merged
+
+    merged["evidence"] = _merge_unique_list(existing_item.get("evidence", []), incoming_item.get("evidence", []))
+    if "linked_actions" in existing_item or "linked_actions" in incoming_item:
+        merged["linked_actions"] = _merge_unique_list(existing_item.get("linked_actions", []), incoming_item.get("linked_actions", []))
+    return merged
+
+
 def _merge_array(existing: Any, incoming: List[Any], path: str, array_rules: List[Dict[str, Any]]):
     rule = _array_rule_for(path, array_rules)
     mode = rule.get("mode", "replace")
@@ -666,8 +726,11 @@ def _merge_array(existing: Any, incoming: List[Any], path: str, array_rules: Lis
                 continue
             token = item.get(key)
             if token in index_map and isinstance(result[index_map[token]], dict):
-                merged = copy.deepcopy(result[index_map[token]])
-                merged.update(copy.deepcopy(item))
+                if path == "customer_expectations.items":
+                    merged = _merge_expectation_item(result[index_map[token]], item)
+                else:
+                    merged = copy.deepcopy(result[index_map[token]])
+                    merged.update(copy.deepcopy(item))
                 result[index_map[token]] = merged
             else:
                 index_map[token] = len(result)
@@ -808,6 +871,15 @@ def _validate_enums(archive: Dict[str, Any], errors: List[str]) -> None:
             _validate_enum("open_items.unresolved[].priority", item.get("priority"), errors)
             _validate_enum("open_items.unresolved[].status", item.get("status"), errors)
 
+    customer_expectations = _get_in(archive, "customer_expectations.items", [])
+    if isinstance(customer_expectations, list):
+        for item in customer_expectations:
+            if not isinstance(item, dict):
+                continue
+            _validate_enum("customer_expectations.items[].status", item.get("status"), errors)
+            _validate_enum("customer_expectations.items[].priority", item.get("priority"), errors)
+            _validate_enum("customer_expectations.items[].source_type", item.get("source_type"), errors)
+
 
 def _validate_structure(archive: Dict[str, Any], errors: List[str]) -> None:
     crm_signal = _get_in(archive, "scores.crm_health_signal")
@@ -825,6 +897,16 @@ def _validate_structure(archive: Dict[str, Any], errors: List[str]) -> None:
         errors.append("basic.decision_chain 必须为 object")
     elif not isinstance(basic_chain.get("path"), list):
         errors.append("basic.decision_chain.path 必须为数组")
+
+    expectations = _get_in(archive, "customer_expectations")
+    if expectations is not None and not isinstance(expectations, dict):
+        errors.append("customer_expectations 必须为 object")
+    elif isinstance(expectations, dict):
+        if not isinstance(expectations.get("items", []), list):
+            errors.append("customer_expectations.items 必须为数组")
+        summary = expectations.get("summary", {})
+        if summary is not None and not isinstance(summary, dict):
+            errors.append("customer_expectations.summary 必须为 object")
 
 
 def _validate_number_range(path: str, value: Any, errors: List[str]) -> None:
