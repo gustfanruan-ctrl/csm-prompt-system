@@ -118,7 +118,7 @@
 
 执行约束：
 1. 只要问题属于“某个 Skill 能否读/写什么、是否允许落盘、是否允许消费某指标组、是否允许读取既有 HTML”，一律先查权限矩阵。
-2. 若 Skill 文档、`system-prompt.md`、本协议与权限矩阵在“权限问题”上冲突，以权限矩阵为准。权限矩阵中的 `human_verification_required` 同时决定当前场景是否命中人工校验提交门禁。
+2. 若 Skill 文档、`core/main-system.md`（上线主提示词）、本协议与权限矩阵在“权限问题”上冲突，以权限矩阵为准。权限矩阵中的 `human_verification_required` 同时决定当前场景是否命中人工校验提交门禁。
 3. 本协议只负责**执行流程**；`protocols/metric-governance.md` 只负责**指标组优先级 / TTL / 独占写入裁决**；权限矩阵只负责**谁能做什么**。三者职责不得混写。
 4. 后续迁移到数据库时，`shared/skill-permission-matrix.json` 视为当前离线种子文件，库表应保持字段语义一致。
 

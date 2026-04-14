@@ -19,7 +19,7 @@
       "slot": "protocol",
       "required": true,
       "source": [
-        "system-prompt.md",
+        "core/main-system.md",
         "protocols/execution-protocol.md",
         "protocols/tool-strategy.md"
       ],

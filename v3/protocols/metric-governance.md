@@ -290,7 +290,7 @@ Skill 层不需要修改其评分/判定逻辑，只需在「存档操作」中�
 
 1. **仅 SKILL-SYNTHESIS 可写入**，`archive_writer` 通过指标组注册表强制校验。
 2. **不对其他 Skill 开放消费**：其他 Skill 执行时不得读取、引用、展示此字段。
-3. 不纳入 system-prompt.md 的会话变量对照表。
+3. 不纳入 `core/main-system.md` 的会话变量对照表。
 4. 仅在 `/综合评估` 斜杠指令或 SKILL-SYNTHESIS 自身输出中展示。
 
 此设计目的：综合指数是"决策辅助"定位，不应反向影响各单项评分 Skill 的独立判断。
