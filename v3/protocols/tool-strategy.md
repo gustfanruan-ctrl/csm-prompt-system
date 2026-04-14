@@ -68,8 +68,8 @@
 | 企业工商变更 | `company_get_business_change_sys` | 法人/股东/范围变更 |
 | KMS 知识检索 | `kms_reader_sys` | 帆软内部知识库搜索 |
 | 可视化图表 | `show_widget` | 交互式雷达图/趋势图 |
-| 合同预选 | `contract_resolver` | 统一处理单/多合同选择与会话变量写入 |
-| 客户存档写入 | `archive_writer` | 统一处理客户 JSON 存档 safe-name 路径解析、merge、history、write_if_null / signal_only / overwrite、镜像字段同步、数值/枚举校验、**指标治理（优先级裁决 + TTL 过期确认）** |
+| 合同预选 | `contract_resolver` | 统一处理单/多合同选择与会话变量写入，并返回标准 fallback/error contract |
+| 客户存档写入 | `archive_writer` | 统一处理客户 JSON 存档 safe-name 路径解析、merge、history、write_if_null / signal_only / overwrite、镜像字段同步、数值/枚举校验、**指标治理（优先级裁决 + TTL 过期确认）**，并对 `customer_expectations` 自动补审计字段 |
 | 客户档案 HTML 渲染/同步 | `customer_profile_html_renderer` | 基于结构化载荷统一生成或更新单文件 HTML 客户档案，支持 `create` / `update` / `sync_expectations`；当 `customer_expectations` 更新后，用于把 JSON 主档重新投影到 HTML |
 | PPT 生成 | `fanruan-style-ppt_sys` / `pptx_sys` | 帆软风格幻灯片 |
 | 竞品情报 | `competitor-daily-report_sys` | 结构化竞品动态报告 |
@@ -188,10 +188,12 @@
 - **搜索优先**：不确定文件位置时先搜索
 - **竞品情报优先技能**：涉及竞品分析时，优先调用 `competitor-daily-report_sys`（近期动态）或 `competitor-deep-analysis_sys`（深度分析），搜索作为补充
 - **知识库显式检索**：需要引用 [KB-00]/[KB-01]/[KB-02] 内容时，优先调用 `kms_reader_sys` 显式检索或 `read` 读取对应文件，而非假设内容已在上下文中
-- **SKILL-08 预期同步原则**：`customer_expectations` 必须先通过 `archive_writer` 写入 JSON 主档，再调用 `customer_profile_html_renderer` 生成或同步 HTML；人工维护后不直接改 HTML，而是使用 `sync_expectations` 重新投影模块二、活跃预期数与 META 快照
+- **SKILL-08 预期同步原则**：`customer_expectations` 必须先通过 `archive_writer` 写入 JSON 主档，再调用 `customer_profile_html_renderer` 生成或同步 HTML；人工维护后不直接改 HTML，而是使用 `sync_expectations` 重新投影模块二、活跃预期数与 META 快照。普通 Skill/LLM 对 `customer_expectations.items[]` 只需输出核心字段：`expectation_id`（可选）、`title`、`detail`、`status`、`priority`；`source_type`、`manual_override`、时间戳、`archived`、汇总字段由 `archive_writer` 自动补齐。
 - **客户主档轻量读取原则**：默认只消费 JSON → 会话变量映射中的运行态字段；不要把 `history.*`、长 `notes`、HTML META 快照等大字段拉入当前 Skill 的高注意力上下文。`customer_expectations` 默认只读 `items` 与 `summary`。
-- **多 Agent 路由优先提示词规划**：用户用自然语言描述需求时，先生成“单路由 / 场景链 / 轻量问答”的路由计划，再决定是否执行 Skill；仅在用户明确要全流程或下游依赖上游结果时才走场景链。
+- **多 Agent 路由优先提示词规划**：用户用自然语言描述需求时，先生成“单路由 / 场景链 / 轻量问答”的路由计划，再决定是否执行 Skill；仅在用户明确要全流程或下游依赖上游结果时才走场景链。执行前按 `shared/dynamic-prompt-slots.json` 组装 route / protocol / skill / customer_context / commit_guard 五槽位 Prompt。
+- **工具结果合约优先**：自定义工具若返回 `error_code`、`retryable`、`fallback_action`、`user_message_template`，Skill 必须优先消费这些字段，而不是自行临场拼接兜底逻辑。标准定义见 `shared/tool-result-contract.md`。
 - **人工校验提交门禁**：仅对 JSON 写入且权限矩阵标记 `human_verification_required=true` 的场景生效；这类场景即使已生成变更预览，正式提交前仍必须向 `archive_writer` 显式传入 `human_verified=1`。
+- **SKILL-END 结构化 checklist**：收尾阶段以 `shared/skill-end-checklist.json` 为标准结构，执行时按 step_id 逐项判断是否通过，再决定是否追问用户或输出改进建议。
 - **不要**通过工具输出与用户沟通，直接在回复中说明
 
 ### 可视化输出

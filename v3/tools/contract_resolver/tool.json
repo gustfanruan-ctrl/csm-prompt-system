@@ -1,8 +1,8 @@
 {
   "name": "contract_resolver",
-  "description": "Resolve customer contract selection into a deterministic single, multiple, or none result. It can normalize raw CRM contract records, optionally query CRM, and return stable session updates plus a ready-to-send selection prompt.",
+  "description": "Resolve customer contract selection into deterministic single/multiple/none results, normalize CRM contract records, and return standard fallback metadata (error_code, retryable, fallback_action, user_message_template) together with session updates.",
   "display_name": "合同预选解析器",
-  "description_zh": "将合同预选流程固化为稳定工具：标准化 CRM 合同记录，输出单合同自动选定、多合同候选列表或无合同提示，并返回可直接写入会话变量的字段。",
+  "description_zh": "将合同预选流程固化为稳定工具：标准化 CRM 合同记录，输出单合同自动选定、多合同候选列表或无合同提示，并统一返回 error_code / retryable / fallback_action / user_message_template 等兜底字段与可直接写入会话变量的结果。",
   "timeout": 45,
   "retry": 0,
   "max_result_size": 12000,

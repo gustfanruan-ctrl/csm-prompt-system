@@ -1,8 +1,8 @@
 {
   "name": "archive_writer",
-  "description": "Safely resolve archive paths, create/upgrade customer archive JSON files (v1.2), validate structures/enums/numeric ranges, merge patches, rotate history, enforce metric governance (priority arbitration, TTL expiry, stale confirmation), and write results with deterministic behavior.",
+  "description": "Safely resolve archive paths, create/upgrade customer archive JSON files (v1.2), validate structures/enums/numeric ranges, merge patches, rotate history, enforce metric governance, auto-complete customer_expectations audit fields, and return a standard result contract with fallback metadata.",
   "display_name": "客户存档写入器",
-  "description_zh": "按统一 safe-name 规则定位客户 JSON 存档，创建/升级至 1.2 版本，执行结构化 merge、history 滚动、write_if_null / signal_only / overwrite、decision_chain 镜像同步、数值/枚举/结构校验，新增指标治理层（优先级裁决、TTL 过期判断、过期确认流程），并返回变更摘要。",
+  "description_zh": "按统一 safe-name 规则定位客户 JSON 存档，创建/升级至 1.2 版本，执行结构化 merge、history 滚动、write_if_null / signal_only / overwrite、decision_chain 镜像同步、数值/枚举/结构校验与指标治理；对 customer_expectations 支持简化写入契约（LLM 仅写核心字段，工具自动补审计字段），并统一返回带 error_code / fallback_action / retryable / user_message_template 的结果契约。",
   "timeout": 90,
   "retry": 0,
   "max_result_size": 16000,
@@ -17,7 +17,7 @@
     },
     "patch": {
       "type": "object",
-      "description": "Nested archive patch object to merge into the current archive. Example: {scores:{risk_level:'🔴严重风险'}, meta:{updated_at:'2026-04-12'}}.",
+      "description": "Nested archive patch object to merge into the current archive. For customer_expectations.items, the minimal LLM contract supports core fields only: expectation_id(optional), title, detail, status, priority; archive_writer auto-fills source_type, manual_override, timestamps, archived, summary, updated_at and updated_by.",
       "default": {}
     },
     "write_rules": {

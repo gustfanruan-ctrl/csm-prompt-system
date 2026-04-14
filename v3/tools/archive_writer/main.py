@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import json
 import re
 from datetime import datetime
@@ -7,6 +8,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SAFE_RE = re.compile(r'[\\/:*?"<>|]+')
+EXPECTATION_ACTIVE_STATUSES = {"待确认", "推进中"}
+EXPECTATION_SATISFIED_STATUS = "已满足"
+EXPECTATION_SHELVED_STATUS = "搁置"
 
 ALLOWED_ENUMS: Dict[str, List[str]] = {
     "scores.health_level": ["🟢绿色安全", "🟡黄色预警", "🔴红色危险", "新客基线"],
@@ -698,6 +702,144 @@ def _merge_unique_list(existing: Any, incoming: Any) -> List[Any]:
     return result
 
 
+def _normalize_text(value: Any) -> str:
+    if value in (None, ""):
+        return ""
+    return str(value).strip()
+
+
+def _normalize_simple_list(value: Any) -> List[Any]:
+    if value in (None, "", []):
+        return []
+    if isinstance(value, list):
+        result: List[Any] = []
+        for item in value:
+            if item in (None, "", [], {}):
+                continue
+            result.append(copy.deepcopy(item) if isinstance(item, (dict, list)) else str(item).strip())
+        return result
+    return [str(value).strip()]
+
+
+def _expectation_source_for_skill(skill_name: str, incoming_source: Any = None) -> str:
+    source = _normalize_text(incoming_source)
+    if source:
+        return source
+    skill = (skill_name or "").strip().upper()
+    if skill.startswith("USER_") or skill == "USER_MANUAL":
+        return "user_manual"
+    return "skill_08"
+
+
+def _normalize_expectation_id(title: str, explicit_id: Any = None) -> str:
+    explicit = _normalize_text(explicit_id)
+    if explicit:
+        return explicit
+    seed = (title or "待确认预期").strip().lower().encode("utf-8")
+    digest = hashlib.md5(seed).hexdigest()[:10]
+    return f"exp_{digest}"
+
+
+def _expectation_archived_flag(status: Any, explicit_archived: Any = None, existing_archived: Any = None) -> bool:
+    if explicit_archived is not None:
+        return bool(explicit_archived)
+    normalized_status = _normalize_text(status)
+    if normalized_status == EXPECTATION_SHELVED_STATUS:
+        return True
+    if normalized_status in EXPECTATION_ACTIVE_STATUSES or normalized_status == EXPECTATION_SATISFIED_STATUS:
+        return False
+    return bool(existing_archived)
+
+
+def _normalize_expectation_item_input(incoming_item: Any, skill_name: str, today: str, existing_item: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    raw = copy.deepcopy(incoming_item) if isinstance(incoming_item, dict) else {"title": _normalize_text(incoming_item)}
+    existing_item = existing_item if isinstance(existing_item, dict) else {}
+
+    title = _normalize_text(raw.get("title") or raw.get("name"))
+    detail = _normalize_text(raw.get("detail") or raw.get("description"))
+    if not title and detail:
+        title = detail[:40]
+    if not title:
+        title = "待确认预期"
+
+    expectation_id = _normalize_expectation_id(title, raw.get("expectation_id") or existing_item.get("expectation_id"))
+    status = _normalize_text(raw.get("status") or existing_item.get("status") or "待确认")
+    priority = _normalize_text(raw.get("priority") or existing_item.get("priority") or "medium")
+    source_type = _expectation_source_for_skill(skill_name, raw.get("source_type") or existing_item.get("source_type"))
+
+    manual_override = bool(existing_item.get("manual_override", False))
+    if "manual_override" in raw:
+        manual_override = bool(raw.get("manual_override"))
+    if source_type == "user_manual":
+        manual_override = True
+
+    normalized = {
+        "expectation_id": expectation_id,
+        "title": title,
+        "detail": detail,
+        "status": status,
+        "priority": priority,
+        "source_type": source_type,
+        "manual_override": manual_override,
+        "first_seen_at": raw.get("first_seen_at") or existing_item.get("first_seen_at") or today,
+        "last_seen_at": raw.get("last_seen_at") or today,
+        "last_manual_updated_at": raw.get("last_manual_updated_at") or existing_item.get("last_manual_updated_at"),
+        "last_updated_at": today,
+        "last_updated_by": skill_name,
+        "evidence": _normalize_simple_list(raw.get("evidence")),
+        "linked_actions": _normalize_simple_list(raw.get("linked_actions")),
+    }
+    if source_type == "user_manual":
+        normalized["last_manual_updated_at"] = today
+    normalized["archived"] = _expectation_archived_flag(
+        normalized.get("status"),
+        raw.get("archived") if "archived" in raw else None,
+        existing_item.get("archived")
+    )
+    return normalized
+
+
+def _prepare_customer_expectations_patch(patch: Dict[str, Any], archive: Dict[str, Any], skill_name: str, today: str) -> Dict[str, Any]:
+    prepared = copy.deepcopy(patch or {})
+    expectations = prepared.get("customer_expectations")
+    if not isinstance(expectations, dict):
+        return prepared
+
+    raw_items = expectations.get("items")
+    if not isinstance(raw_items, list):
+        for managed_field in ["summary", "updated_at", "updated_by"]:
+            expectations.pop(managed_field, None)
+        prepared["customer_expectations"] = expectations
+        return prepared
+
+    existing_items = _get_in(archive, "customer_expectations.items", [])
+    existing_by_id: Dict[str, Dict[str, Any]] = {}
+    existing_by_title: Dict[str, Dict[str, Any]] = {}
+    if isinstance(existing_items, list):
+        for item in existing_items:
+            if not isinstance(item, dict):
+                continue
+            item_id = _normalize_text(item.get("expectation_id"))
+            item_title = _normalize_text(item.get("title")).lower()
+            if item_id:
+                existing_by_id[item_id] = item
+            if item_title:
+                existing_by_title[item_title] = item
+
+    normalized_items: List[Dict[str, Any]] = []
+    for item in raw_items:
+        probe_title = _normalize_text(item.get("title") if isinstance(item, dict) else item)
+        probe_id = _normalize_expectation_id(probe_title or "待确认预期", item.get("expectation_id") if isinstance(item, dict) else None)
+        existing_item = existing_by_id.get(probe_id) or existing_by_title.get(probe_title.lower())
+        normalized_items.append(_normalize_expectation_item_input(item, skill_name, today, existing_item))
+
+    expectations["items"] = normalized_items
+    for managed_field in ["summary", "updated_at", "updated_by"]:
+        expectations.pop(managed_field, None)
+    prepared["customer_expectations"] = expectations
+    return prepared
+
+
 def _merge_expectation_item(existing_item: Dict[str, Any], incoming_item: Dict[str, Any]) -> Dict[str, Any]:
     merged = copy.deepcopy(existing_item)
     merged.update(copy.deepcopy(incoming_item))
@@ -705,7 +847,7 @@ def _merge_expectation_item(existing_item: Dict[str, Any], incoming_item: Dict[s
     if existing_item.get("manual_override") and incoming_item.get("source_type") != "user_manual":
         protected_fields = [
             "title", "detail", "status", "priority", "manual_override",
-            "archived", "last_manual_updated_at", "last_updated_by", "last_updated_at"
+            "archived", "last_manual_updated_at"
         ]
         for field in protected_fields:
             if field in existing_item:
@@ -717,13 +859,25 @@ def _merge_expectation_item(existing_item: Dict[str, Any], incoming_item: Dict[s
         merged["linked_actions"] = _merge_unique_list(existing_item.get("linked_actions", []), incoming_item.get("linked_actions", []))
         if incoming_item.get("last_seen_at"):
             merged["last_seen_at"] = incoming_item.get("last_seen_at")
+        if incoming_item.get("last_updated_at"):
+            merged["last_updated_at"] = incoming_item.get("last_updated_at")
+        if incoming_item.get("last_updated_by"):
+            merged["last_updated_by"] = incoming_item.get("last_updated_by")
         if not merged.get("first_seen_at"):
             merged["first_seen_at"] = incoming_item.get("first_seen_at") or existing_item.get("first_seen_at")
+        merged["archived"] = _expectation_archived_flag(merged.get("status"), existing_archived=existing_item.get("archived"))
         return merged
 
     merged["evidence"] = _merge_unique_list(existing_item.get("evidence", []), incoming_item.get("evidence", []))
     if "linked_actions" in existing_item or "linked_actions" in incoming_item:
         merged["linked_actions"] = _merge_unique_list(existing_item.get("linked_actions", []), incoming_item.get("linked_actions", []))
+    if not merged.get("first_seen_at"):
+        merged["first_seen_at"] = incoming_item.get("first_seen_at") or existing_item.get("first_seen_at")
+    merged["archived"] = _expectation_archived_flag(
+        merged.get("status"),
+        incoming_item.get("archived") if isinstance(incoming_item, dict) and "archived" in incoming_item else None,
+        existing_item.get("archived")
+    )
     return merged
 
 
@@ -963,6 +1117,92 @@ def _validate_numeric_ranges(archive: Dict[str, Any], errors: List[str]) -> None
         _validate_number_range(path, _get_in(archive, path), errors)
 
 
+def _sync_customer_expectations_summary(archive: Dict[str, Any], skill_name: str, today: str, changed: List[str]) -> None:
+    expectations = _get_in(archive, "customer_expectations")
+    if not isinstance(expectations, dict):
+        return
+    items = expectations.get("items", [])
+    if not isinstance(items, list):
+        return
+
+    active_count = sum(1 for item in items if isinstance(item, dict) and not item.get("archived") and item.get("status") in EXPECTATION_ACTIVE_STATUSES)
+    satisfied_count = sum(1 for item in items if isinstance(item, dict) and item.get("status") == EXPECTATION_SATISFIED_STATUS)
+    shelved_count = sum(1 for item in items if isinstance(item, dict) and (item.get("status") == EXPECTATION_SHELVED_STATUS or item.get("archived")))
+    pending_confirm_count = sum(1 for item in items if isinstance(item, dict) and item.get("status") == "待确认")
+
+    summary = {
+        "active_count": active_count,
+        "satisfied_count": satisfied_count,
+        "shelved_count": shelved_count,
+        "pending_confirm_count": pending_confirm_count,
+    }
+    if expectations.get("summary") != summary:
+        expectations["summary"] = summary
+        if "customer_expectations.summary" not in changed:
+            changed.append("customer_expectations.summary")
+
+    if any(path == "customer_expectations.items" or path.startswith("customer_expectations.items") for path in changed):
+        if expectations.get("updated_at") != today:
+            expectations["updated_at"] = today
+            if "customer_expectations.updated_at" not in changed:
+                changed.append("customer_expectations.updated_at")
+        if expectations.get("updated_by") != skill_name:
+            expectations["updated_by"] = skill_name
+            if "customer_expectations.updated_by" not in changed:
+                changed.append("customer_expectations.updated_by")
+
+
+def _tool_result(status: str, message: str, **extra) -> Dict[str, Any]:
+    defaults = {
+        "written": {
+            "error_code": None,
+            "retryable": False,
+            "fallback_action": "continue",
+            "user_message_template": "客户存档已写入，可继续后续流程。",
+        },
+        "preview": {
+            "error_code": None,
+            "retryable": False,
+            "fallback_action": "wait_for_confirmation",
+            "user_message_template": "已生成客户存档预览，等待确认后提交。",
+        },
+        "skipped": {
+            "error_code": "ARCHIVE_SKIPPED",
+            "retryable": False,
+            "fallback_action": "continue_without_archive",
+            "user_message_template": "⚠️ 存档未写入：{reason}",
+        },
+        "validation_failed": {
+            "error_code": "ARCHIVE_VALIDATION_FAILED",
+            "retryable": True,
+            "fallback_action": "repair_patch_and_retry",
+            "user_message_template": "⚠️ 存档写入失败：{reason}",
+        },
+        "error": {
+            "error_code": "ARCHIVE_EXECUTION_ERROR",
+            "retryable": True,
+            "fallback_action": "inspect_input_or_retry",
+            "user_message_template": "⚠️ 存档工具执行异常：{reason}",
+        },
+        "awaiting_human_verification": {
+            "error_code": "ARCHIVE_HUMAN_VERIFICATION_REQUIRED",
+            "retryable": True,
+            "fallback_action": "wait_for_human_verification",
+            "user_message_template": "⚠️ 当前场景要求人工校验，确认后再以 human_verified=1 提交。",
+        },
+        "confirmation_required": {
+            "error_code": "ARCHIVE_STALE_CONFIRMATION_REQUIRED",
+            "retryable": True,
+            "fallback_action": "ask_user_confirmation",
+            "user_message_template": "⚠️ 部分指标已过期且新旧值不同，需要用户确认后再写入。",
+        },
+    }
+    result = {"status": status, "message": message}
+    result.update(defaults.get(status, {}))
+    result.update(extra)
+    return result
+
+
 def _validate_archive(archive: Dict[str, Any]) -> List[str]:
     errors: List[str] = []
     customer_name = _get_in(archive, "basic.customer_name")
@@ -993,9 +1233,9 @@ async def execute(
     customer_name = (customer_name or "").strip()
     skill_name = (skill_name or "").strip()
     if not customer_name:
-        return {"status": "error", "message": "customer_name 不能为空。"}
+        return _tool_result("error", "customer_name 不能为空。")
     if not skill_name:
-        return {"status": "error", "message": "skill_name 不能为空。"}
+        return _tool_result("error", "skill_name 不能为空。")
 
     target_path = Path(file_path).expanduser() if file_path else _default_file_path(customer_name)
     _report(ctx, f"准备处理客户存档：{target_path.name}")
@@ -1004,24 +1244,24 @@ async def execute(
     try:
         archive, created = _load_archive(target_path, create_if_missing=create_if_missing)
     except FileNotFoundError:
-        return {
-            "status": "skipped",
-            "message": f"存档不存在且 create_if_missing=false：{target_path}",
-            "file_path": str(target_path),
-        }
+        return _tool_result(
+            "skipped",
+            f"存档不存在且 create_if_missing=false：{target_path}",
+            file_path=str(target_path),
+        )
     except Exception as exc:
-        return {
-            "status": "error",
-            "message": f"读取存档失败：{exc}",
-            "file_path": str(target_path),
-        }
+        return _tool_result(
+            "error",
+            f"读取存档失败：{exc}",
+            file_path=str(target_path),
+        )
 
     if not isinstance(archive, dict):
-        return {
-            "status": "error",
-            "message": "存档内容不是合法 JSON object。",
-            "file_path": str(target_path),
-        }
+        return _tool_result(
+            "error",
+            "存档内容不是合法 JSON object。",
+            file_path=str(target_path),
+        )
 
     changed: List[str] = []
     skipped: List[str] = []
@@ -1048,19 +1288,20 @@ async def execute(
     filtered_patch, governance_skipped, governance_pending = _governance_adjudicate(
         archive, patch or {}, skill_name, today, confirm_stale_metrics
     )
+    filtered_patch = _prepare_customer_expectations_patch(filtered_patch, archive, skill_name, today)
 
     # If there are pending confirmations and no confirmed metrics, return early
     if governance_pending and not (confirm_stale_metrics):
-        return {
-            "status": "confirmation_required",
-            "message": "部分指标组需要用户确认后才能写入。",
-            "file_path": str(target_path),
-            "created": created,
-            "governance_skipped": governance_skipped,
-            "governance_pending_confirmation": governance_pending,
-            "changed_fields": changed,
-            "skipped_fields": skipped,
-        }
+        return _tool_result(
+            "confirmation_required",
+            "部分指标组需要用户确认后才能写入。",
+            file_path=str(target_path),
+            created=created,
+            governance_skipped=governance_skipped,
+            governance_pending_confirmation=governance_pending,
+            changed_fields=changed,
+            skipped_fields=skipped,
+        )
 
     _apply_history_pushes(archive, history_pushes or [], changed)
     _merge_patch(
@@ -1073,6 +1314,7 @@ async def execute(
         skipped,
     )
     _sync_decision_chain_mirror(archive, changed)
+    _sync_customer_expectations_summary(archive, skill_name, today, changed)
 
     _set_in(archive, "meta.updated_at", _today())
     _set_in(archive, "meta.updated_by_skill", skill_name)
@@ -1092,52 +1334,52 @@ async def execute(
 
     errors = _validate_archive(archive)
     if errors:
-        return {
-            "status": "validation_failed",
-            "message": "存档校验失败，未写入。",
-            "errors": errors,
-            "file_path": str(target_path),
-            "created": created,
-            "changed_fields": changed,
-            "skipped_fields": skipped,
-            "governance_skipped": governance_skipped,
-            "governance_pending_confirmation": governance_pending,
-        }
+        return _tool_result(
+            "validation_failed",
+            "存档校验失败，未写入。",
+            errors=errors,
+            file_path=str(target_path),
+            created=created,
+            changed_fields=changed,
+            skipped_fields=skipped,
+            governance_skipped=governance_skipped,
+            governance_pending_confirmation=governance_pending,
+        )
 
     if human_verification_required and int(human_verified or 0) != 1 and not preview_only:
-        return {
-            "status": "awaiting_human_verification",
-            "message": "当前场景要求人工校验；未传 human_verified=1，本次仅生成预览，不执行 JSON 提交。",
-            "file_path": str(target_path),
-            "created": created,
-            "changed_fields": changed,
-            "changed_count": len(changed),
-            "skipped_fields": skipped,
-            "skipped_count": len(skipped),
-            "archive_version": _get_in(archive, "meta.archive_version"),
-            "governance_skipped": governance_skipped,
-            "governance_pending_confirmation": governance_pending,
-            "human_verification_required": True,
-            "human_verified": 0,
-        }
+        return _tool_result(
+            "awaiting_human_verification",
+            "当前场景要求人工校验；未传 human_verified=1，本次仅生成预览，不执行 JSON 提交。",
+            file_path=str(target_path),
+            created=created,
+            changed_fields=changed,
+            changed_count=len(changed),
+            skipped_fields=skipped,
+            skipped_count=len(skipped),
+            archive_version=_get_in(archive, "meta.archive_version"),
+            governance_skipped=governance_skipped,
+            governance_pending_confirmation=governance_pending,
+            human_verification_required=True,
+            human_verified=0,
+        )
 
     if not preview_only:
         _ensure_parent(target_path)
         target_path.write_text(json.dumps(archive, ensure_ascii=False, indent=2), encoding="utf-8")
         _report(ctx, f"已写入客户存档：{target_path.name}")
 
-    return {
-        "status": "preview" if preview_only else "written",
-        "message": "已完成客户存档处理。" if not preview_only else "已生成存档预览，未落盘。",
-        "file_path": str(target_path),
-        "created": created,
-        "changed_fields": changed,
-        "changed_count": len(changed),
-        "skipped_fields": skipped,
-        "skipped_count": len(skipped),
-        "archive_version": _get_in(archive, "meta.archive_version"),
-        "governance_skipped": governance_skipped,
-        "governance_pending_confirmation": governance_pending,
-        "human_verification_required": human_verification_required,
-        "human_verified": 1 if int(human_verified or 0) == 1 else 0,
-    }
+    return _tool_result(
+        "preview" if preview_only else "written",
+        "已完成客户存档处理。" if not preview_only else "已生成存档预览，未落盘。",
+        file_path=str(target_path),
+        created=created,
+        changed_fields=changed,
+        changed_count=len(changed),
+        skipped_fields=skipped,
+        skipped_count=len(skipped),
+        archive_version=_get_in(archive, "meta.archive_version"),
+        governance_skipped=governance_skipped,
+        governance_pending_confirmation=governance_pending,
+        human_verification_required=human_verification_required,
+        human_verified=1 if int(human_verified or 0) == 1 else 0,
+    )

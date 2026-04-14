@@ -1,0 +1,57 @@
+{
+  "version": "1.0",
+  "goal": "把可验证、可审计、可复算的执行脚手架从模型思考中剥离，让模型专注语义理解、业务判断和策略生成。",
+  "assembly_order": [
+    "route",
+    "protocol",
+    "skill",
+    "customer_context",
+    "commit_guard"
+  ],
+  "slots": [
+    {
+      "slot": "route",
+      "required": true,
+      "source": "ROUTE_PLAN",
+      "purpose": "限定 light_qa / single_skill / scene_chain，明确 entry_skill、chain、skip_rules。"
+    },
+    {
+      "slot": "protocol",
+      "required": true,
+      "source": [
+        "system-prompt.md",
+        "protocols/execution-protocol.md",
+        "protocols/tool-strategy.md"
+      ],
+      "purpose": "加载当前路由真正需要的流程、工具和兜底规则，不把无关协议全文灌入高注意力区。"
+    },
+    {
+      "slot": "skill",
+      "required": false,
+      "source": "skills/SKILL-XX.md",
+      "purpose": "仅注入当前 Skill 的流程、输出结构与刚性规则。"
+    },
+    {
+      "slot": "customer_context",
+      "required": false,
+      "source": "files/clients/{safe_name(customer_name)}.json",
+      "purpose": "仅提升运行态字段；对 customer_expectations 默认只读 items 与 summary。"
+    },
+    {
+      "slot": "commit_guard",
+      "required": true,
+      "source": [
+        "shared/skill-permission-matrix.json",
+        "shared/tool-result-contract.md",
+        "shared/skill-end-checklist.json"
+      ],
+      "purpose": "注入写权限、人工校验门禁、结果合约与收尾 checklist。"
+    }
+  ],
+  "rules": [
+    "每次切换 Skill 时重新组装五槽位，不复用上一个 Skill 的全文上下文。",
+    "缺失的 slot 采用最小降级：缺客户档案时继续，但必须保留未加载提示。",
+    "若 commit_guard 缺失，不允许凭记忆继续执行写入。",
+    "动态组装的目标是缩小上下文，而不是补充新的自由裁量。"
+  ]
+}

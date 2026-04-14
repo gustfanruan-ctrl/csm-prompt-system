@@ -162,9 +162,10 @@
 #### 模块二：客户预期总结
 - 从多条记录归纳客户核心预期/诉求，每个预期对应独立业务方向，通常 3-5 个
 - 模块二除生成展示用 HTML 外，还必须生成结构化 `customer_expectations` 对象，作为 JSON 主档与 HTML 客户档案的共同数据源，禁止再从 HTML 反向识别
-- `customer_expectations.items[]` 推荐字段：`expectation_id`、`title`、`detail`、`status`（待确认/推进中/已满足/搁置）、`priority`（high/medium/low）、`source_type`（`skill_08` 或 `user_manual`）、`manual_override`、`first_seen_at`、`last_seen_at`、`last_manual_updated_at`、`last_updated_at`、`last_updated_by`、`evidence`、`linked_actions`、`archived`
-- 更新策略：已有预期更新状态标签（推进中/已满足/搁置），新预期追加标注「新增」；若旧档中某条预期 `manual_override=true` 且本次来源不是 `user_manual`，则保留人工维护的标题/描述/状态/优先级，仅允许刷新 `last_seen_at` 与 `evidence`
-- 模块二输出后，需同步生成 `customer_expectations.summary`（active_count / satisfied_count / shelved_count / pending_confirm_count）供指标卡和 HTML 渲染直接复用
+- `customer_expectations.items[]` 的 LLM 最小写入契约：`expectation_id`（可选）、`title`、`detail`、`status`（待确认/推进中/已满足/搁置）、`priority`（high/medium/low）；`evidence`、`linked_actions` 为可选业务补充
+- `source_type`、`manual_override`、`first_seen_at`、`last_seen_at`、`last_manual_updated_at`、`last_updated_at`、`last_updated_by`、`archived` 由 `archive_writer` 自动补齐或保护，Skill 不再手工生成这些审计字段
+- 更新策略：已有预期更新状态标签（推进中/已满足/搁置），新预期追加标注「新增」；若旧档中某条预期 `manual_override=true` 且本次来源不是 `user_manual`，则保留人工维护的标题/描述/状态/优先级，仅允许刷新最新观察证据与时间戳
+- 模块二输出后，`customer_expectations.summary`（active_count / satisfied_count / shelved_count / pending_confirm_count）由 `archive_writer` 自动重算，供指标卡和 HTML 渲染直接复用
 
 ---
 
@@ -566,9 +567,6 @@
   - `decision_chain.updated_at`
   - `customer_expectations.schema_version`
   - `customer_expectations.items`
-  - `customer_expectations.summary`
-  - `customer_expectations.updated_at`
-  - `customer_expectations.updated_by`
 - `array_merge_rules`：
   - `contacts` 使用 `upsert_by_key(name)`
   - `competitor.identified_competitors` 使用 `upsert_by_key(name)`
@@ -580,5 +578,7 @@
 1. `archive_writer` 负责：读取/创建文件、write_if_null / signal_only / overwrite、decision_chain 镜像同步、tier history 滚动、客户预期人工覆盖保护、基础校验与 `meta` 更新。
 2. 若工具返回失败，必须显式提示「⚠️ 存档写入失败」，且不得假装已经完成归档。
 3. Step 4 HTML 渲染继续使用 `customer_profile_html_renderer`；Skill 只输出 `PROFILE_RENDER_PAYLOAD`，不再直接拼接 HTML。
-4. 所有 downstream Skill 默认以本工具落盘后的 JSON 为唯一最新档案来源。
-5. 当已有 `customer_expectations.items[].manual_override=true` 且本次写入来源不是 `user_manual` 时，必须保留人工维护字段，仅同步最新观察证据和时间戳。
+4. `customer_expectations.summary`、`customer_expectations.updated_at`、`customer_expectations.updated_by` 由 `archive_writer` 自动维护，Skill 不再手工写入这些字段。
+5. 所有 downstream Skill 默认以本工具落盘后的 JSON 为唯一最新档案来源。
+6. 当已有 `customer_expectations.items[].manual_override=true` 且本次写入来源不是 `user_manual` 时，必须保留人工维护字段，仅同步最新观察证据和时间戳。
+7. 禁止为 `customer_expectations.items` 配置全量快照型 `history_pushes`；若确需审计，只能写精简变更摘要，且不得进入默认读取上下文。

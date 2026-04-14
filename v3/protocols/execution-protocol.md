@@ -49,6 +49,8 @@
 
 **Step 2.5：读取客户 JSON 存档** — 若客户名称已确定，先按 `archive_writer` 的 safe-name 规则将客户名称解析为 `safe_name(客户名称)`，再用 `read` 读取 `files/clients/{safe_name(客户名称)}.json`。文件存在时，按「本文件 · 二、客户 JSON 存档协议 · JSON → 会话变量对照表」填充会话状态变量；默认只提升运行态字段，不把 `history.*`、大段 `notes`、HTML/META 快照等大体积内容拉入高注意力上下文。对 `customer_expectations` 默认只读取 `items` 与 `summary`，不读取审计历史。文件不存在时跳过。此步骤在加载会话状态变量（Step 3）之前执行，确保 JSON 存档中的运行态数据优先于空变量。
 
+**Step 2.6：动态 Prompt 组装** — 在进入 Skill 主流程前，按 `shared/dynamic-prompt-slots.json` 组装最小执行上下文：`route`、`protocol`、`skill`、`customer_context`、`commit_guard`。目标不是堆更多材料，而是只把当前轮真正需要的规则与上下文注入模型，让执行偏移、写入门禁、错误分流尽量由工具与协议承担。
+
 **Step 3：加载会话状态变量** — 检查「模块三」中已填充的变量（含 Step 2.5 从 JSON 存档填充的变量），跳过已有信息的收集环节。
 
 **Step 4：按 Skill 文档中的流程执行** — 严格按照检索到的 Skill 文档中定义的步骤、信息收集模板、生成内容结构执行。
@@ -150,9 +152,10 @@ Skill 结束后，如命中权限矩阵且 `archive_trigger_policy` 允许写入
 7. `create_if_missing`：默认 `true`；对必须依赖既有档案的轻量跟进场景（如 SKILL-09）可显式设为 `false`。
 8. `preview_only`：若仅需预览变更摘要而不实际落盘，则设为 `true`。
 9. `human_verified`：仅当权限矩阵中当前 Skill 被标记为 `human_verification_required=true` 时生效；只有传入 `human_verified=1`，`archive_writer` 才允许最终提交 JSON。未传或不为 1 时，工具返回待人工校验状态，不执行落盘。
-10. 若 `patch` 包含 `customer_expectations.items`，默认使用 `array_merge_rules.path = "customer_expectations.items"` + `mode = "upsert_by_key"` + `key = "expectation_id"`；当旧记录 `manual_override=true` 且当前来源不是 `user_manual` 时，AI 仅允许补充 `last_seen_at`、`last_updated_at`、`last_updated_by` 与 `evidence`，不得覆盖人工维护的标题、描述、状态、优先级。
-11. 当 `SKILL-08` 或 `USER_MANUAL` 成功写入 `customer_expectations` 后，HTML 客户档案必须视为 JSON 主档的投影结果重新生成；统一调用 `customer_profile_html_renderer`，新建/全量更新用 `create` / `update`，仅同步预期模块时可用 `sync_expectations`。
-12. `customer_expectations` 禁止使用 `history_pushes` 将 `items` 全量快照写回客户主档；如确需保留审计线索，只允许写入精简变更摘要（如字段级 change log），且该摘要不进入默认 Skill 读取路径。
+10. 若 `patch` 包含 `customer_expectations.items`，普通 Skill/LLM 仅需提供核心业务字段：`expectation_id`（可选）、`title`、`detail`、`status`、`priority`；`evidence`、`linked_actions` 为可选业务补充。`source_type`、`manual_override`、`first_seen_at`、`last_seen_at`、`last_manual_updated_at`、`last_updated_at`、`last_updated_by`、`archived`、`summary`、`updated_at`、`updated_by` 统一由 `archive_writer` 自动补齐或重算。
+11. `customer_expectations.items` 默认使用 `array_merge_rules.path = "customer_expectations.items"` + `mode = "upsert_by_key"` + `key = "expectation_id"`；当旧记录 `manual_override=true` 且当前来源不是 `user_manual` 时，AI 仅允许补充 `last_seen_at`、`last_updated_at`、`last_updated_by` 与 `evidence`，不得覆盖人工维护的标题、描述、状态、优先级。
+12. 当 `SKILL-08` 或 `USER_MANUAL` 成功写入 `customer_expectations` 后，HTML 客户档案必须视为 JSON 主档的投影结果重新生成；统一调用 `customer_profile_html_renderer`，新建/全量更新用 `create` / `update`，仅同步预期模块时可用 `sync_expectations`。
+13. `customer_expectations` 禁止使用 `history_pushes` 将 `items` 全量快照写回客户主档；如确需保留审计线索，只允许写入精简变更摘要（如字段级 change log），且该摘要不进入默认 Skill 读取路径。
 
 #### archive_writer 返回状态约定
 
@@ -163,6 +166,10 @@ Skill 结束后，如命中权限矩阵且 `archive_trigger_policy` 允许写入
 | skipped | 因 `create_if_missing=false` 且文件不存在等原因跳过 | 交付分析结果，并注明未写入 |
 | validation_failed | 工具校验失败，未写入 | 交付分析结果，并输出失败原因 |
 | error | 入参或执行异常 | 交付分析结果，并输出失败原因 |
+| confirmation_required | 指标治理要求用户确认 | 展示待确认项，待用户确认后重试 |
+| awaiting_human_verification | 命中人工校验门禁 | 提示用户人工确认后再提交 |
+
+除 `status` / `message` 外，工具还应优先返回 `error_code`、`retryable`、`fallback_action`、`user_message_template`，Skill 层优先使用这些字段决定兜底行为；统一字段定义见 `shared/tool-result-contract.md`。
 
 #### 
 ### 指标治理层（Metric Governance Layer）
@@ -412,6 +419,8 @@ archive_writer 调用示例（SKILL-01 写入风险等级）
 <skill_end_protocol>
 ## 三、Skill 执行收尾协议（SKILL-END）
 
+在执行 Step 1-5 之前，先按 `shared/skill-end-checklist.json` 生成本轮 checklist 实例。推荐字段：`step_id`、`title`、`required`、`visible_to_user`、`pass`、`remediation`。非末尾 Skill 允许只实例化 Step 1-3 对应项；末尾 Skill 必须完成 Step 1-5 的全量勾检。
+
 ## 执行顺序（严格按 Step 1 → 5 依次执行，不可跳过、不可乱序）
 
 ### Step 1：会话状态变量同步
@@ -458,6 +467,7 @@ archive_writer 调用示例（SKILL-01 写入风险等级）
 
 **2c. 写入后校验（每次写入后必须执行）：**
 - 检查 `archive_writer` 返回状态是否为 `written`
+- 优先读取工具结果中的 `error_code`、`retryable`、`fallback_action`、`user_message_template`，不得由模型自由发明兜底分流
 - 若返回 `validation_failed` / `error` / `skipped`，回复中标注「⚠️ 存档写入失败：{原因}」或「⚠️ 存档未写入：{原因}」
 - 若返回 `awaiting_human_verification`，回复中标注「⚠️ 当前场景要求人工校验，尚未提交 JSON；请确认后以 `human_verified=1` 再次提交」
 - 不再执行任何手工文件回滚或手工 JSON 修补动作
