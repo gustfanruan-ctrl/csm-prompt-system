@@ -1,0 +1,62 @@
+{
+  "version": "1.0",
+  "description": "Skill 收尾协议的结构化 checklist 模板。运行时应实例化 pass/fail，并按 remediation 执行补救。",
+  "fields": [
+    "step_id",
+    "title",
+    "required",
+    "visible_to_user",
+    "pass",
+    "remediation"
+  ],
+  "items": [
+    {
+      "step_id": "session_sync",
+      "title": "会话状态变量同步",
+      "required": true,
+      "visible_to_user": false,
+      "pass": null,
+      "remediation": "将本轮新增评分、客户信息、竞品信息写回会话变量。"
+    },
+    {
+      "step_id": "archive_preview_or_write",
+      "title": "JSON 存档预览/写入",
+      "required": true,
+      "visible_to_user": false,
+      "pass": null,
+      "remediation": "按权限矩阵决定 preview / write / skip，并记录原因。"
+    },
+    {
+      "step_id": "archive_status_check",
+      "title": "工具结果状态检查",
+      "required": true,
+      "visible_to_user": false,
+      "pass": null,
+      "remediation": "读取 status、error_code、fallback_action，按标准模板提示用户。"
+    },
+    {
+      "step_id": "deliverable_self_check",
+      "title": "交付物四项自检",
+      "required": true,
+      "visible_to_user": false,
+      "pass": null,
+      "remediation": "静默修正规则合规、变量引用、格式和可操作性问题。"
+    },
+    {
+      "step_id": "yellow_line_followup",
+      "title": "黄线追问",
+      "required": false,
+      "visible_to_user": true,
+      "pass": null,
+      "remediation": "仅在缺失信息足以影响结论时追加追问。"
+    },
+    {
+      "step_id": "improvement_detection",
+      "title": "知识库/提示词改进检测",
+      "required": false,
+      "visible_to_user": true,
+      "pass": null,
+      "remediation": "按优先级最多输出一条改进建议。"
+    }
+  ]
+}

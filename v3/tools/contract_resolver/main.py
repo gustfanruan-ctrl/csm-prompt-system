@@ -126,6 +126,39 @@ def _session_updates(contract: Dict[str, Any], include_sign_date: bool) -> Dict[
     return {k: v for k, v in updates.items() if v not in (None, "")}
 
 
+def _tool_result(status: str, message: str, **extra) -> Dict[str, Any]:
+    defaults = {
+        "single": {
+            "error_code": None,
+            "retryable": False,
+            "fallback_action": "continue",
+            "user_message_template": "已自动选定唯一有效合同，可直接继续。",
+        },
+        "multiple": {
+            "error_code": None,
+            "retryable": False,
+            "fallback_action": "ask_user_select_contract",
+            "user_message_template": "检测到多份合同，请先选择后再继续。",
+        },
+        "none": {
+            "error_code": "CONTRACT_NOT_FOUND",
+            "retryable": True,
+            "fallback_action": "ask_user_supply_contract_info",
+            "user_message_template": "未查询到合同记录，请补充关键合同信息后继续。",
+        },
+        "error": {
+            "error_code": "CONTRACT_RESOLVER_INPUT_ERROR",
+            "retryable": False,
+            "fallback_action": "stop_and_fix_input",
+            "user_message_template": "合同预选解析器入参异常，请修正后重试。",
+        },
+    }
+    result = {"status": status, "message": message}
+    result.update(defaults.get(status, {}))
+    result.update(extra)
+    return result
+
+
 async def execute(
     ctx,
     customer_name: str,
@@ -137,10 +170,7 @@ async def execute(
 ):
     customer_name = (customer_name or "").strip()
     if not customer_name:
-        return {
-            "status": "error",
-            "message": "customer_name 不能为空。",
-        }
+        return _tool_result("error", "customer_name 不能为空。")
 
     _report(ctx, f"开始处理 {customer_name} 的合同预选")
 
@@ -170,17 +200,17 @@ async def execute(
 
     if len(normalized) == 1:
         selected = normalized[0]
-        result = {
-            "status": "single",
-            "customer_name": customer_name,
-            "purpose": purpose,
-            "contracts": normalized,
-            "selected_contract": selected,
-            "selected_index": 1,
-            "session_updates": _session_updates(selected, include_sign_date),
-            "message": f"已自动选定 {customer_name} 的唯一有效合同，可直接进入{purpose}。",
-            "crm_meta": crm_meta,
-        }
+        result = _tool_result(
+            "single",
+            f"已自动选定 {customer_name} 的唯一有效合同，可直接进入{purpose}。",
+            customer_name=customer_name,
+            purpose=purpose,
+            contracts=normalized,
+            selected_contract=selected,
+            selected_index=1,
+            session_updates=_session_updates(selected, include_sign_date),
+            crm_meta=crm_meta,
+        )
         return result
 
     if len(normalized) >= 2:
@@ -190,27 +220,27 @@ async def execute(
             f"{table}\n"
             f"请输入序号确认。"
         )
-        return {
-            "status": "multiple",
-            "customer_name": customer_name,
-            "purpose": purpose,
-            "candidate_count": len(normalized),
-            "contracts": normalized,
-            "selection_prompt": prompt,
-            "selection_table": table,
-            "message": prompt,
-            "crm_meta": crm_meta,
-        }
+        return _tool_result(
+            "multiple",
+            prompt,
+            customer_name=customer_name,
+            purpose=purpose,
+            candidate_count=len(normalized),
+            contracts=normalized,
+            selection_prompt=prompt,
+            selection_table=table,
+            crm_meta=crm_meta,
+        )
 
     fallback = no_contract_prompt.strip() or "未查询到合同记录，请手动补充关键合同信息后继续。"
     if include_sign_date:
         fallback = fallback.replace("关键合同信息", "合同金额、签订日期、到期时间等关键合同信息")
-    return {
-        "status": "none",
-        "customer_name": customer_name,
-        "purpose": purpose,
-        "contracts": [],
-        "session_updates": {},
-        "message": fallback,
-        "crm_meta": crm_meta,
-    }
+    return _tool_result(
+        "none",
+        fallback,
+        customer_name=customer_name,
+        purpose=purpose,
+        contracts=[],
+        session_updates={},
+        crm_meta=crm_meta,
+    )

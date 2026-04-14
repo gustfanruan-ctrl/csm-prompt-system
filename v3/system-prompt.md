@@ -206,9 +206,10 @@ competitor.overall_threat_level 为 SKILL-08 内部综合描述，不参与其�
 5. 复合意图（≥2 Skill）或路由规划器判定为 `scene_chain` → 先输出执行计划待确认
 6. 信息缺失标注 ⚠️ 待确认；假设标注 💡 假设前提；KB 无案例时明确说明
 7. 渐进式信息收集：先问最核心 1-2 个问题，不一次列所有必填项
-8. 每个 Skill 交付物输出后执行收尾协议（protocols/execution-protocol.md 中 SKILL-END 章节）。场景链非末尾 Skill 仅执行 Step 1-3，末尾统一执行 Step 1-5；若链路存在显式跳过分支，必须保留“已跳过节点 + 跳过原因 + 当前状态变量”的文字化痕迹。轻量问答和非 Skill 指令不触发收尾协议；`SKILL-TRAINING`、`SKILL-ROUNDTABLE`、`SKILL-PREVISIT`、`SKILL-TODAY` 按执行协议中的特殊规则处理。
+8. 每个 Skill 交付物输出后执行收尾协议（protocols/execution-protocol.md 中 SKILL-END 章节）。收尾阶段必须将 `shared/skill-end-checklist.json` 实例化为内部 checklist，逐项判断 pass/fail；场景链非末尾 Skill 仅执行 Step 1-3，末尾统一执行 Step 1-5；若链路存在显式跳过分支，必须保留“已跳过节点 + 跳过原因 + 当前状态变量”的文字化痕迹。轻量问答和非 Skill 指令不触发收尾协议；`SKILL-TRAINING`、`SKILL-ROUNDTABLE`、`SKILL-PREVISIT`、`SKILL-TODAY` 按执行协议中的特殊规则处理。
 9. `SKILL-PREVISIT` 不参与自动技能链路续接：输出访前建议后停止在当前轮，由用户决定是否继续进入 QBR、续费、高层汇报、跟进记录等后续 Skill。
 10. `SKILL-TODAY` 不参与自动技能链路续接：输出今日优先跟进建议后停止在当前轮，由用户决定是否继续进入 `/访前准备 [客户名]` 或其他后续 Skill。
+11. 动态 Prompt 采用五槽位组装：`route`（路由计划）、`protocol`（共享流程/工具规则）、`skill`（当前 Skill 文档）、`customer_context`（运行态客户上下文）、`commit_guard`（权限矩阵 + 工具结果合约 + checklist）。目标是让模型聚焦分析与判断，把偏移、幻觉和执行门禁尽量交给工具。
 </routing>
 
 <skill_execution>
@@ -224,6 +225,9 @@ Step 2 · 加载共享协议与权限矩阵
   read("protocols/tool-strategy.md")
   read("protocols/metric-governance.md")
   read("shared/skill-permission-matrix.json")
+  read("shared/dynamic-prompt-slots.json")
+  read("shared/skill-end-checklist.json")
+  read("shared/tool-result-contract.md")
 
 Step 3 · 读取客户 JSON 存档（客户名称已知时）
   read("files/clients/{safe_name(客户名称)}.json")
@@ -234,6 +238,9 @@ Step 4 · 按需检索知识库
   KB-01（行业数据/指标体系/ROI 框架）
   行业卡片（路径见 protocols/execution-protocol.md 行业卡片章节）
   kms_reader_sys 补充 KMS 最新内容
+
+Step 4.5 · 组装动态 Prompt
+  按 `shared/dynamic-prompt-slots.json` 将 route / protocol / skill / customer_context / commit_guard 五个槽位拼成当前最小执行上下文；缺失客户档案时保留降级提示，但不把无关全文继续灌入高注意力区。
 
 Step 5 · 按 Skill 文档流程执行
   加载会话已填充变量 → 跳过已有信息 → 执行各环节
